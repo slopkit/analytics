@@ -10,6 +10,7 @@ import { viteAsset, vitePage } from "./vite";
 export type PanelState = {
   cfg: PanelConfig;
   db: PanelDb;
+  panelCatalog: string;
   entries: CacheEntry[];
 };
 
@@ -22,6 +23,7 @@ async function refresh(state: PanelState) {
     entries.push(
       await materialize(
         state.db.connection,
+        state.panelCatalog,
         q.name,
         q.sql,
         state.cfg.cacheDir,
@@ -94,7 +96,7 @@ export function startPanelHttp(
           return Response.json({ error: "over gate", entry }, { status: 413 });
         }
         const reader = await state.db.connection.runAndReadAll(
-          `SELECT * FROM cache.${name}`,
+          `SELECT * FROM "${state.panelCatalog}".cache.${name}`,
         );
         return Response.json(jsonSafe(reader.getRowObjectsJS()));
       }

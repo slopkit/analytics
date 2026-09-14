@@ -1,4 +1,5 @@
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
+import { assertInstanceName } from "./instance";
 
 export type PanelDb = {
   connection: DuckDBConnection;
@@ -22,6 +23,7 @@ export async function openPanelDb(path: string): Promise<PanelDb> {
 export async function attachCollector(
   connection: DuckDBConnection,
   opts: { quackUri: string; token: string; filePath?: string },
+  alias = "_src",
 ) {
   try {
     await connection.run("LOAD quack");
@@ -35,13 +37,34 @@ export async function attachCollector(
   const q = opts.quackUri.replace(/'/g, "''");
   const tok = opts.token.replace(/'/g, "''");
   try {
-    await connection.run(`ATTACH '${q}' AS collector (TOKEN '${tok}', READ_ONLY)`);
+    await connection.run(`ATTACH '${q}' AS ${alias} (TOKEN '${tok}', READ_ONLY)`);
     return;
   } catch {
     if (!opts.filePath) throw new Error("quack attach failed");
     const f = opts.filePath.replace(/'/g, "''");
-    await connection.run(`ATTACH '${f}' AS collector (READ_ONLY)`);
+    await connection.run(`ATTACH '${f}' AS ${alias} (READ_ONLY)`);
   }
+}
+
+export async function bindInstanceCatalog(
+  connection: DuckDBConnection,
+  instance: string,
+  opts: { quackUri: string; token: string; filePath?: string },
+): Promise<string> {
+  assertInstanceName(instance);
+  const catalog = (
+    await connection.runAndReadAll("SELECT current_database() AS d")
+  ).getRowObjectsJS()[0] as { d: string };
+  await attachCollector(connection, opts, "_src");
+  await connection.run(`ATTACH ':memory:' AS ${instance}`);
+  await connection.run(`CREATE SCHEMA ${instance}.collector`);
+  for (const table of ["events", "metrics", "otel_spans", "otel_logs"]) {
+    await connection.run(
+      `CREATE VIEW ${instance}.collector.${table} AS SELECT * FROM _src.${instance}.${table}`,
+    );
+  }
+  await connection.run(`USE ${instance}.collector`);
+  return catalog.d;
 }
 
 export async function applyHouseMacros(connection: DuckDBConnection) {
