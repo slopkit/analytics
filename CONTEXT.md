@@ -13,7 +13,7 @@ The Bun process that attaches to an instance's DuckDB over Quack, materializes n
 _Avoid_: studio, warehouse, BI tool, frontend, Evidence
 
 **Instance**:
-One panel, that panel's working tree and cache, and one slice of collector data. Every domain row is stamped `instance`. Locally the instance also owns the collector and the DuckDB file. On our infra, many instances share one collector and one file. The name is a DuckDB schema (`roast`, `root`). Each instance has views that expose only its rows (root is unfiltered). The panel rewrites `collector.events` to `collector.<instance>.events` before a query runs.
+One panel, that panel's working tree and cache, and one slice of collector data. Every domain row is stamped `instance`. Locally the instance also owns the collector and the DuckDB file. On our infra, many instances share one collector and one file. The name is a DuckDB schema on the collector (`roast`, `root`) and the panel catalog used with `USE`. Each instance has collector views that expose only its rows (root is unfiltered). The panel exposes them as `<instance>.collector.events`, so authored SQL stays `FROM collector.events`.
 _Avoid_: namespace, deployment, environment, node, tenant
 
 **Root**:

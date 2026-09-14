@@ -18,7 +18,7 @@ This extends `2026-09-13-product-analytics-design.md`. Vocabulary is in `CONTEXT
 
 ## Non-goals
 
-- DuckDB row-level security or rewriting `FROM events` into a `WHERE` (DuckDB cannot do that).
+- DuckDB row-level security or rewriting authored SQL (DuckDB cannot inject a `WHERE`; we also do not rewrite `collector.events` in the panel).
 - One DuckDB file per instance.
 - A collector HTTP SQL API that replaces Quack.
 - Letting the client body choose `instance`.
@@ -29,7 +29,7 @@ This extends `2026-09-13-product-analytics-design.md`. Vocabulary is in `CONTEXT
 
 DuckDB has no RLS. Quack’s authorization hook is allow-or-deny on the SQL text, on a fresh connection that cannot `SET search_path` for the panel ([Quack security](https://duckdb.org/docs/current/quack/security)). The hook also does not receive the client token, so it cannot tell roast from hurl when both send `FROM events`.
 
-The filter lives in a view. The wall is what names a session may use.
+The filter lives in a view. The panel binds those views as `<instance>.collector.events` and `USE`s that catalog, so `FROM collector.events` does not change. The wall is what names a session may use (`_src`, `main`, foreign schemas).
 
 ## Instance
 
@@ -78,11 +78,23 @@ The panel never issues this DDL. A new `instance:key` in the map is enough; the 
 
 ## Panel
 
-Authored SQL already says `FROM collector.events` (catalog + table, which is `collector.main.events`). `SET schema` on the panel file does not change that.
+DuckDB’s qualifier is `catalog.schema.table`. Authored SQL is `FROM collector.events`. That stays. We do not rewrite query text.
 
-`PANEL_INSTANCE` is the schema name. Before infer, catalog TEMP views, and CTAS, the panel rewrites `collector.events` / `collector.metrics` / `collector.otel_spans` / `collector.otel_logs` to `collector.<instance>.<table>`. Files in git stay `FROM collector.events`. That is the automatic rewrite. DuckDB still does not inject a `WHERE`.
+`PANEL_INSTANCE` is the catalog name. After opening the panel file and ATTACHing Quack under an internal alias (`_src`), the panel:
 
-Each panel ATTACHes with **its** Quack token:
+```sql
+ATTACH ':memory:' AS roast;
+CREATE SCHEMA roast.collector;
+CREATE VIEW roast.collector.events AS SELECT * FROM _src.roast.events;
+-- same for metrics, otel_spans, otel_logs
+USE roast;
+```
+
+`FROM collector.events` is then `roast.collector.events`. Fully qualified it is `<instance>.collector.events`. Infer, catalog TEMP views, and CTAS keep the same `collector.*` names.
+
+`USE roast` must not hide `cache` on the panel file. Qualify cache as `<panel-catalog>.cache` or put that catalog on `search_path`. Authored queries do not name `_src`.
+
+Each panel ATTACHes Quack with **its** token:
 
 ```
 COLLECTOR_QUACK_TOKENS=roast:tok_roast,hurl:tok_hurl,root:tok_root
@@ -126,7 +138,7 @@ Adding an instance: a write key, a Quack token, a notify URL, a panel component,
 - Write key `roast` stamps `instance = 'roast'`; body `instance` is ignored.
 - Unknown key is 401 when the map is set.
 - First write or boot creates `roast.*` views; `root.*` views have no filter.
-- Panel rewrite turns `FROM collector.events` into `FROM collector.roast.events`; the count matches roast rows only.
+- After `USE roast`, `FROM collector.events` reads `roast.collector.events` and the count matches roast rows only. `FROM _src.main.events` is denied.
 - Proxy: product token + `FROM main.events` is denied; product token + `FROM root.events` is denied; root token + `FROM events` sees all rows.
 - Relay: upstream stamps from the uplink key, not from the payload.
 - Empty map and no `COLLECTOR_WRITE_KEY`: no 401, stamp `COLLECTOR_INSTANCE` (default `local`).
