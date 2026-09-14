@@ -1,5 +1,5 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { allowQuackSql } from "./instance";
+import { allowQuackSql, stripQuackSqlComments } from "./instance";
 
 export function quackNeedsRemoteBind(uri: string): boolean {
   const host = uri.replace(/^quack:/, "").split(":")[0] ?? "";
@@ -83,10 +83,11 @@ export async function proxyQuack(
         text = "";
       }
       if (text) {
-        const trimmed = text.trim();
+        const sql = stripQuackSqlComments(text);
+        const trimmed = sql.trim();
         if (
           (trimmed.startsWith("(") || /^[A-Za-z]/.test(trimmed)) &&
-          opts && !allowQuackSql(text, tokenInstance ?? opts.instance, opts.knownInstances)
+          opts && !allowQuackSql(sql, tokenInstance ?? opts.instance, opts.knownInstances)
         ) {
           return new Response("forbidden", { status: 403 });
         }

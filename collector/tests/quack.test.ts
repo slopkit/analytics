@@ -141,4 +141,19 @@ describe("collector quack proxy", () => {
       quack.stop();
     }
   });
+
+  test("rejects missing and unknown proxy tokens", async () => {
+    await startCollector(
+      {
+        COLLECTOR_QUACK_PROXY: "1",
+        COLLECTOR_QUACK_TOKENS: "roast:tok_roast",
+      },
+      async ({ url }) => {
+        const missing = await fetch(`${url}/query`, { method: "GET" });
+        expect(missing.status).toBe(401);
+        const unknown = await fetch(`${url}/query?token=tok_hurl`, { method: "GET" });
+        expect(unknown.status).toBe(401);
+      },
+    );
+  });
 });

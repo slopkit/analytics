@@ -15,6 +15,14 @@ describe("allowQuackSql", () => {
     expect(allowQuackSql("SELECT * FROM /* main.events */ events", "roast", known)).toBe(true);
     expect(allowQuackSql("SELECT * FROM main.events -- x", "roast", known)).toBe(false);
   });
+  test("blocks comments, case variants, and quoted foreign schemas", () => {
+    expect(allowQuackSql("/* leading comment */ SELECT * FROM main.events", "roast", known)).toBe(
+      false,
+    );
+    expect(allowQuackSql("SELECT * FROM MAIN.events", "roast", known)).toBe(false);
+    expect(allowQuackSql('SELECT * FROM "main"."events"', "roast", known)).toBe(false);
+    expect(allowQuackSql('SELECT * FROM "HURL".events', "roast", known)).toBe(false);
+  });
   test("root may read main and every instance", () => {
     expect(allowQuackSql("SELECT * FROM main.events", "root", known)).toBe(true);
     expect(allowQuackSql("SELECT * FROM hurl.events", "root", known)).toBe(true);

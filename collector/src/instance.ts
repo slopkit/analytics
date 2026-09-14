@@ -51,14 +51,18 @@ export function resolveInstance(
   return instance ? { ok: true, instance } : { ok: false };
 }
 
+export function stripQuackSqlComments(sql: string): string {
+  return sql
+    .replace(/--[^\r\n]*(?:\r\n|\r|\n|$)/g, "\n")
+    .replace(/\/\*[\s\S]*?\*\//g, " ");
+}
+
 export function allowQuackSql(
   sql: string,
   instance: string,
   knownInstances: string[],
 ): boolean {
-  const stripped = sql
-    .replace(/--[^\r\n]*(?:\r\n|\r|\n|$)/g, "\n")
-    .replace(/\/\*[\s\S]*?\*\//g, " ");
+  const stripped = stripQuackSqlComments(sql);
   if (
     /\b(INSERT|UPDATE|DELETE|MERGE|COPY|CREATE|DROP|ALTER|CALL|ATTACH|DETACH|PRAGMA|INSTALL|LOAD)\b/i.test(
       stripped,
@@ -66,12 +70,14 @@ export function allowQuackSql(
   ) {
     return false;
   }
-  if (instance === "root") return true;
-  const known = new Set(knownInstances);
-  const qualifiers = /\b([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*([A-Za-z_][A-Za-z0-9_]*)\b/g;
+  const normalizedInstance = instance.toLowerCase();
+  if (normalizedInstance === "root") return true;
+  const known = new Set(knownInstances.map((name) => name.toLowerCase()));
+  const qualifiers =
+    /(?:"([A-Za-z_][A-Za-z0-9_]*)"|([A-Za-z_][A-Za-z0-9_]*))\s*\.\s*(?:"([A-Za-z_][A-Za-z0-9_]*)"|([A-Za-z_][A-Za-z0-9_]*))/g;
   for (const match of stripped.matchAll(qualifiers)) {
-    const schema = match[1];
-    if (schema === "main" || (schema !== instance && known.has(schema))) {
+    const schema = (match[1] ?? match[2]).toLowerCase();
+    if (schema === "main" || (schema !== normalizedInstance && known.has(schema))) {
       return false;
     }
   }
