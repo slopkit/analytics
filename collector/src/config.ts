@@ -1,3 +1,9 @@
+import {
+  assertInstanceName,
+  invertMap,
+  parseInstanceMap,
+} from "./instance";
+
 export const DEFAULT_HISTOGRAM_BOUNDS = [
   5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000,
 ];
@@ -6,6 +12,12 @@ export type CollectorConfig = {
   duckdbPath: string;
   httpHost: string;
   httpPort: number;
+  defaultInstance: string;
+  writeKeys: Map<string, string>;
+  instanceByKey: Map<string, string>;
+  quackTokens: Map<string, string>;
+  instanceByQuackToken: Map<string, string>;
+  panelNotifyUrls: Map<string, string>;
   writeKey: string | null;
   quackToken: string;
   quackUri: string;
@@ -28,12 +40,33 @@ export function loadConfig(
     : DEFAULT_HISTOGRAM_BOUNDS;
   const opt = (env.COLLECTOR_OPT_OUT ?? "").toLowerCase();
   const proxy = (env.COLLECTOR_QUACK_PROXY ?? "").toLowerCase();
+
+  const defaultInstance = assertInstanceName(env.COLLECTOR_INSTANCE ?? "local");
+  let writeKeys = parseInstanceMap(env.COLLECTOR_WRITE_KEYS);
+  if (writeKeys.size === 0 && env.COLLECTOR_WRITE_KEY) {
+    writeKeys = new Map([[defaultInstance, env.COLLECTOR_WRITE_KEY]]);
+  }
+  const quackTokens = parseInstanceMap(env.COLLECTOR_QUACK_TOKENS);
+  if (quackTokens.size === 0) {
+    quackTokens.set(defaultInstance, env.COLLECTOR_QUACK_TOKEN ?? "panel-token");
+  }
+  const panelNotifyUrls = parseInstanceMap(env.COLLECTOR_PANEL_NOTIFY_URLS);
+  if (panelNotifyUrls.size === 0 && env.COLLECTOR_PANEL_NOTIFY_URL) {
+    panelNotifyUrls.set(defaultInstance, env.COLLECTOR_PANEL_NOTIFY_URL);
+  }
+
   return {
     duckdbPath: env.COLLECTOR_DUCKDB_PATH ?? "collector.duckdb",
     httpHost: env.COLLECTOR_HTTP_HOST ?? "127.0.0.1",
     httpPort: Number(env.COLLECTOR_HTTP_PORT ?? 7410),
-    writeKey: env.COLLECTOR_WRITE_KEY || null,
-    quackToken: env.COLLECTOR_QUACK_TOKEN ?? "panel-token",
+    defaultInstance,
+    writeKeys,
+    instanceByKey: invertMap(writeKeys),
+    quackTokens,
+    instanceByQuackToken: invertMap(quackTokens),
+    panelNotifyUrls,
+    writeKey: writeKeys.get(defaultInstance) ?? null,
+    quackToken: quackTokens.get(defaultInstance) ?? "panel-token",
     quackUri: env.COLLECTOR_QUACK_URI ?? "quack:localhost",
     quackProxy: proxy === "1" || proxy === "true" || proxy === "yes",
     upstreamUrl: env.COLLECTOR_UPSTREAM_URL ?? "",
