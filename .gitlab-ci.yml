@@ -1,0 +1,14 @@
+include:
+  - component: $CI_SERVER_FQDN/slopkit/push/deploy@latest
+    inputs:
+      deploy_nix: deploy.nix
+      push_root_domain: slopkit.dev
+
+deploy:
+  extends: .push:deploy
+
+deploy_review:
+  extends: .push:review
+
+stop_review:
+  extends: .push:stop-review

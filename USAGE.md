@@ -1,0 +1,70 @@
+# How to use this local instance
+
+Collector: `http://127.0.0.1:7410`
+Panel: `http://127.0.0.1:7411`
+
+The collector writes `collector.duckdb`. The panel ATTACHes it and serves infer plus generic event/metric pages. Both processes need `libstdc++` on Nix (`scripts/with-libstdcxx` or `LD_LIBRARY_PATH` to a gcc lib).
+
+## Start (if not already running)
+
+From the repo root, two terminals. `bun run collector` and `bun run panel` set `LD_LIBRARY_PATH` on Nix via `scripts/with-libstdcxx`.
+
+```bash
+export COLLECTOR_DUCKDB_PATH="$PWD/collector.duckdb"
+export COLLECTOR_HTTP_PORT=7410
+export COLLECTOR_QUACK_TOKEN=panel-token
+export COLLECTOR_PANEL_NOTIFY_URL=http://127.0.0.1:7411/internal/notify
+bun run collector
+```
+
+```bash
+export COLLECTOR_DUCKDB_PATH="$PWD/collector.duckdb"
+export PANEL_REPO="$PWD/template"
+export PANEL_HTTP_PORT=7411
+export PANEL_QUACK_TOKEN=panel-token
+bun run panel
+```
+
+Collector ingest has no `GET /` (that URL is 404). The collector only accepts POST. If Quack attach fails, the panel ATTACHes `COLLECTOR_DUCKDB_PATH` read-only.
+
+## Send data
+
+Events use Segment-shaped JSON. `userId` or `anonymousId` is required. Track needs `event`.
+
+```bash
+curl -sS -X POST http://127.0.0.1:7410/v1/track \
+  -H 'content-type: application/json' \
+  -d '{"type":"track","event":"Signed Up","userId":"u1","properties":{"plan":"pro"}}'
+```
+
+Metrics are a thin envelope. `name` and `value` are required. Other attribute keys are opaque.
+
+```bash
+curl -sS -X POST http://127.0.0.1:7410/v1/metrics \
+  -H 'content-type: application/json' \
+  -d '{"metrics":[{"name":"checkout.latency","value":184,"unit":"ms","attributes":{"step":"pay"}}]}'
+```
+
+A 200 body is `{"success":true}`.
+
+After ingest, refresh caches. This returns HTTP 204 with an empty body. The collector also POSTs this URL when `COLLECTOR_PANEL_NOTIFY_URL` is set and a row was inserted.
+
+```bash
+curl -sS -X POST http://127.0.0.1:7411/internal/notify
+```
+
+## Browse
+
+- http://127.0.0.1:7411/ — infer explorer. Lists event/metric names and VARIANT keys. Promote writes `template/catalog/events/<name>.struct` or `template/catalog/metrics/<name>.struct`.
+- http://127.0.0.1:7411/events — generic event counts from `cache.events_counts`.
+- http://127.0.0.1:7411/metrics — generic metric values from `cache.metrics_values`.
+
+JSON equivalents:
+
+- `GET /api/infer`
+- `GET /api/cache/events_counts`
+- `GET /api/cache/metrics_values`
+- `GET /cache/index.json`
+- `POST /api/promote` with `{ "kind": "event"|"metric", "name": "...", "keys": { "field": "VARCHAR" } }`
+
+There are no first-class product pages for a specific app. Callers name events and metrics.

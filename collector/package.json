@@ -1,0 +1,8 @@
+{
+  "name": "@product-analytics/collector",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@duckdb/node-api": "1.5.5-r.5"
+  }
+}

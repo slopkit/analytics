@@ -1,0 +1,29 @@
+## Events per day
+
+<Chart query="events_daily" type="line" x="day" xType="time" y="n" splitBy="event" />
+
+## By name
+
+<Chart query="events_counts" type="bar" x="event" y="n" />
+
+<DataTable
+  query="events_counts"
+  columns={[
+    { key: "event", label: "Event" },
+    { key: "n", label: "Count" },
+    { key: "identities", label: "Identities" },
+  ]}
+/>
+
+## Recent
+
+<DataTable
+  query="events_log"
+  columns={[
+    { key: "timestamp", label: "When", mono: true },
+    { key: "type", label: "Type" },
+    { key: "event", label: "Event" },
+    { key: "identity", label: "Who", mono: true },
+    { key: "properties", label: "Properties", mono: true },
+  ]}
+/>

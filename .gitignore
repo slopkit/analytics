@@ -1,0 +1,8 @@
+node_modules/
+*.duckdb
+*.duckdb.wal
+.env
+panel-data/
+cache/
+.superpowers/
+.worktrees/

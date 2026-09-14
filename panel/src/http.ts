@@ -1,0 +1,122 @@
+import type { ViteDevServer } from "vite";
+import { applyCatalogViews, loadCatalog } from "./catalog";
+import { materialize, shouldFetch, writeIndex, type CacheEntry } from "./cache";
+import type { PanelConfig } from "./config";
+import { applyHouseMacros, type PanelDb } from "./db";
+import { inferEvents, inferMetrics, promoteEvent, promoteMetric } from "./infer";
+import { discoverQueries } from "./queries";
+import { viteAsset, vitePage } from "./vite";
+
+export type PanelState = {
+  cfg: PanelConfig;
+  db: PanelDb;
+  entries: CacheEntry[];
+};
+
+async function refresh(state: PanelState) {
+  await applyHouseMacros(state.db.connection);
+  await applyCatalogViews(state.db.connection, loadCatalog(state.cfg.repoRoot));
+  const queries = discoverQueries(state.cfg.repoRoot);
+  const entries: CacheEntry[] = [];
+  for (const q of queries) {
+    entries.push(
+      await materialize(
+        state.db.connection,
+        q.name,
+        q.sql,
+        state.cfg.cacheDir,
+        (state.entries.find((e) => e.name === q.name)?.generation ?? 0) + 1,
+      ),
+    );
+  }
+  writeIndex(state.cfg.cacheDir, entries);
+  state.entries = entries;
+}
+
+function jsonSafe(value: unknown): unknown {
+  return JSON.parse(
+    JSON.stringify(value, (_k, v) => (typeof v === "bigint" ? Number(v) : v)),
+  );
+}
+
+export function startPanelHttp(
+  state: PanelState,
+  vite: ViteDevServer,
+): { url: string; stop(): void } {
+  const server = Bun.serve({
+    hostname: state.cfg.httpHost,
+    port: state.cfg.httpPort,
+    async fetch(req) {
+      const url = new URL(req.url);
+      if (req.method === "GET" && url.pathname === "/health") {
+        return new Response("ok");
+      }
+      if (url.pathname.startsWith("/v1/")) {
+        const dest = `${state.cfg.collectorUrl}${url.pathname}${url.search}`;
+        return fetch(dest, {
+          method: req.method,
+          headers: req.headers,
+          body: req.method === "GET" || req.method === "HEAD" ? undefined : req.body,
+        });
+      }
+      if (req.method === "POST" && url.pathname === "/internal/notify") {
+        await refresh(state);
+        return new Response(null, { status: 204 });
+      }
+      if (url.pathname === "/api/infer") {
+        const catalog = loadCatalog(state.cfg.repoRoot);
+        return Response.json({
+          events: await inferEvents(state.db.connection, catalog.events),
+          metrics: await inferMetrics(state.db.connection, catalog.metrics),
+        });
+      }
+      if (req.method === "POST" && url.pathname === "/api/promote") {
+        const body = (await req.json()) as {
+          kind: "event" | "metric";
+          name: string;
+          keys: Record<string, string>;
+        };
+        const rel =
+          body.kind === "event"
+            ? promoteEvent(state.cfg.repoRoot, body.name, body.keys)
+            : promoteMetric(state.cfg.repoRoot, body.name, body.keys);
+        await refresh(state);
+        return Response.json({ path: rel });
+      }
+      if (url.pathname === "/cache/index.json") {
+        return Response.json(state.entries);
+      }
+      if (url.pathname.startsWith("/api/cache/")) {
+        const name = url.pathname.slice("/api/cache/".length);
+        const entry = state.entries.find((e) => e.name === name);
+        if (!entry) return new Response("missing", { status: 404 });
+        if (!shouldFetch(entry, state.cfg.maxBytes, state.cfg.maxRows)) {
+          return Response.json({ error: "over gate", entry }, { status: 413 });
+        }
+        const reader = await state.db.connection.runAndReadAll(
+          `SELECT * FROM cache.${name}`,
+        );
+        return Response.json(jsonSafe(reader.getRowObjectsJS()));
+      }
+      if (
+        url.pathname === "/" ||
+        url.pathname === "/infer" ||
+        url.pathname === "/events" ||
+        url.pathname === "/metrics"
+      ) {
+        return vitePage(vite, url.pathname);
+      }
+      const asset = await viteAsset(vite, url.pathname + url.search);
+      if (asset) return asset;
+      return new Response("not found", { status: 404 });
+    },
+  });
+  return {
+    url: `http://${state.cfg.httpHost}:${server.port}`,
+    stop() {
+      server.stop();
+    },
+  };
+}
+
+export { refresh };

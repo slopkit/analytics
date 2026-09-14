@@ -1,0 +1,43 @@
+{
+  app = {
+    name = "product-analytics";
+    type = "dockerfile";
+    env = {
+      COLLECTOR_QUACK_TOKEN = "panel-token";
+      PANEL_QUACK_TOKEN = "panel-token";
+    };
+    components = {
+      collector = {
+        dockerfile = "deploy/collector.Dockerfile";
+        port = 80;
+        prefix = [ "/v1" ];
+        healthPath = "/health";
+        storage.enable = true;
+        env = {
+          COLLECTOR_HTTP_HOST = "0.0.0.0";
+          COLLECTOR_HTTP_PORT = "80";
+          COLLECTOR_DUCKDB_PATH = "/data/collector.duckdb";
+          COLLECTOR_QUACK_URI = "quack:127.0.0.1";
+          COLLECTOR_QUACK_PROXY = "1";
+          COLLECTOR_PANEL_NOTIFY_URL = "http://panel/internal/notify";
+        };
+      };
+      panel = {
+        dockerfile = "deploy/panel.Dockerfile";
+        port = 80;
+        prefix = [ "/" ];
+        healthPath = "/health";
+        storage.enable = true;
+        env = {
+          PANEL_HTTP_HOST = "0.0.0.0";
+          PANEL_HTTP_PORT = "80";
+          PANEL_REPO = "/data/panel";
+          PANEL_DUCKDB_PATH = "/data/panel.duckdb";
+          PANEL_CACHE_DIR = "/data/cache";
+          PANEL_QUACK_URI = "quack:collector:80";
+          PANEL_COLLECTOR_URL = "http://collector";
+        };
+      };
+    };
+  };
+}

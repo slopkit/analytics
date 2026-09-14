@@ -1,0 +1,5 @@
+{
+  "name": "@product-analytics/client",
+  "private": true,
+  "type": "module"
+}

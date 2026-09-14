@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if ! ldconfig -p 2>/dev/null | grep -q 'libstdc++.so.6'; then
+  lib=$(find /nix/store -name 'libstdc++.so.6' -print -quit 2>/dev/null || true)
+  if [ -n "${lib:-}" ]; then
+    export LD_LIBRARY_PATH="$(dirname "$lib")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  fi
+fi
+exec "$@"

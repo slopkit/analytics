@@ -1,0 +1,48 @@
+export const DEFAULT_HISTOGRAM_BOUNDS = [
+  5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000,
+];
+
+export type CollectorConfig = {
+  duckdbPath: string;
+  httpHost: string;
+  httpPort: number;
+  writeKey: string | null;
+  quackToken: string;
+  quackUri: string;
+  quackProxy: boolean;
+  upstreamUrl: string;
+  upstreamWriteKey: string;
+  optOut: boolean;
+  relayIntervalMs: number;
+  histogramBounds: number[];
+  panelNotifyUrl: string;
+  flushIntervalMs: number;
+};
+
+export function loadConfig(
+  env: Record<string, string | undefined>,
+): CollectorConfig {
+  const boundsRaw = env.COLLECTOR_HISTOGRAM_BOUNDS;
+  const histogramBounds = boundsRaw
+    ? boundsRaw.split(",").map((s) => Number(s.trim())).filter((n) => Number.isFinite(n))
+    : DEFAULT_HISTOGRAM_BOUNDS;
+  const opt = (env.COLLECTOR_OPT_OUT ?? "").toLowerCase();
+  const proxy = (env.COLLECTOR_QUACK_PROXY ?? "").toLowerCase();
+  return {
+    duckdbPath: env.COLLECTOR_DUCKDB_PATH ?? "collector.duckdb",
+    httpHost: env.COLLECTOR_HTTP_HOST ?? "127.0.0.1",
+    httpPort: Number(env.COLLECTOR_HTTP_PORT ?? 7410),
+    writeKey: env.COLLECTOR_WRITE_KEY || null,
+    quackToken: env.COLLECTOR_QUACK_TOKEN ?? "panel-token",
+    quackUri: env.COLLECTOR_QUACK_URI ?? "quack:localhost",
+    quackProxy: proxy === "1" || proxy === "true" || proxy === "yes",
+    upstreamUrl: env.COLLECTOR_UPSTREAM_URL ?? "",
+    upstreamWriteKey: env.COLLECTOR_UPSTREAM_WRITE_KEY ?? "",
+    optOut: opt === "1" || opt === "true" || opt === "yes",
+    relayIntervalMs: Number(env.COLLECTOR_RELAY_INTERVAL_MS ?? 2000),
+    histogramBounds:
+      histogramBounds.length > 0 ? histogramBounds : DEFAULT_HISTOGRAM_BOUNDS,
+    panelNotifyUrl: env.COLLECTOR_PANEL_NOTIFY_URL ?? "",
+    flushIntervalMs: Number(env.COLLECTOR_FLUSH_INTERVAL_MS ?? 1000),
+  };
+}

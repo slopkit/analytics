@@ -1,0 +1,49 @@
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createServer, type ViteDevServer } from "vite";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const panelRoot = join(here, "..");
+
+export async function startVite(): Promise<ViteDevServer> {
+  return createServer({
+    configFile: join(panelRoot, "vite.config.ts"),
+    root: panelRoot,
+    server: { middlewareMode: true },
+    appType: "custom",
+  });
+}
+
+export async function vitePage(vite: ViteDevServer, url: string): Promise<Response> {
+  const raw = readFileSync(join(panelRoot, "index.html"), "utf8");
+  const html = await vite.transformIndexHtml(url, raw);
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
+}
+
+function mimeFor(path: string): string {
+  if (path.endsWith(".css")) return "text/css; charset=utf-8";
+  if (path.endsWith(".map")) return "application/json";
+  return "text/javascript; charset=utf-8";
+}
+
+export async function viteAsset(vite: ViteDevServer, url: string): Promise<Response | null> {
+  const pathOnly = url.split("?")[0] ?? url;
+  if (pathOnly.startsWith("/@fs/") && !pathOnly.endsWith(".mdx") && !pathOnly.endsWith(".tsx")) {
+    const file = pathOnly.slice("/@fs/".length);
+    if (existsSync(file) && (file.endsWith(".css") || file.endsWith(".map"))) {
+      return new Response(readFileSync(file), { headers: { "content-type": mimeFor(file) } });
+    }
+  }
+  const id = url.startsWith("/@id/") ? url.slice("/@id/".length) : url;
+  try {
+    const result = await vite.transformRequest(id);
+    if (!result) return null;
+    return new Response(result.code, {
+      headers: { "content-type": "text/javascript; charset=utf-8" },
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.stack ?? err.message : String(err);
+    return new Response(message, { status: 500, headers: { "content-type": "text/plain" } });
+  }
+}

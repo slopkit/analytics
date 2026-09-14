@@ -1,0 +1,11 @@
+{
+  "name": "product-analytics",
+  "private": true,
+  "workspaces": ["collector", "panel", "packages/client"],
+  "scripts": {
+    "test": "bash scripts/with-libstdcxx bun test",
+    "collector": "bash scripts/with-libstdcxx bun run collector/src/main.ts",
+    "panel": "bash scripts/with-libstdcxx bun run panel/src/main.ts",
+    "seed": "bun run samples/demo/seed.ts"
+  }
+}

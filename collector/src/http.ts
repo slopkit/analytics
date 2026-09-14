@@ -1,0 +1,120 @@
+import type { CollectorConfig } from "./config";
+import type { CollectorDb } from "./db";
+import { notifyPanel } from "./notify";
+import { parseOtlpLogs, parseOtlpMetrics, parseOtlpTraces } from "./otel";
+import { insertEvents, insertLogs, insertMetrics, insertSpans } from "./persist";
+import { parseThinMetrics } from "./metrics_fill";
+import { proxyQuack, shouldProxyQuack } from "./quack";
+import { parseEvent, validateBodySize, validateWriteKey } from "./validate";
+
+const TYPE_BY_PATH: Record<string, string> = {
+  "/v1/track": "track",
+  "/v1/identify": "identify",
+  "/v1/page": "page",
+  "/v1/screen": "screen",
+  "/v1/group": "group",
+  "/v1/alias": "alias",
+};
+
+export function startCollectorHttp(
+  cfg: CollectorConfig,
+  db: CollectorDb,
+  fetchImpl: typeof fetch = fetch,
+): { url: string; stop(): Promise<void> } {
+  const server = Bun.serve({
+    hostname: cfg.httpHost,
+    port: cfg.httpPort,
+    async fetch(req) {
+      const url = new URL(req.url);
+      if (req.method === "GET" && url.pathname === "/health") {
+        return new Response("ok");
+      }
+      if (shouldProxyQuack(url.pathname, cfg.quackProxy)) {
+        return proxyQuack(req, cfg.quackUri);
+      }
+      if (req.method !== "POST") {
+        return new Response("not found", { status: 404 });
+      }
+      if (validateWriteKey(req.headers.get("authorization"), cfg.writeKey) !== "ok") {
+        return new Response("unauthorized", { status: 401 });
+      }
+      const raw = await req.arrayBuffer();
+      if (validateBodySize(raw.byteLength, url.pathname) === "too_large") {
+        return new Response("too large", { status: 413 });
+      }
+      let body: unknown;
+      try {
+        body = JSON.parse(new TextDecoder().decode(raw));
+      } catch {
+        return new Response("invalid json", { status: 400 });
+      }
+      const now = new Date();
+      try {
+        const inserted = await handleRoute(url.pathname, body, now, cfg, db);
+        if (inserted > 0) {
+          await notifyPanel(cfg.panelNotifyUrl, fetchImpl);
+        }
+        return Response.json({ success: true });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "error";
+        if (msg.startsWith("400:")) {
+          return new Response(msg.slice(4), { status: 400 });
+        }
+        return new Response("persist failed", { status: 503 });
+      }
+    },
+  });
+  return {
+    url: `http://${cfg.httpHost}:${server.port}`,
+    async stop() {
+      server.stop();
+    },
+  };
+}
+
+async function handleRoute(
+  path: string,
+  body: unknown,
+  now: Date,
+  cfg: CollectorConfig,
+  db: CollectorDb,
+): Promise<number> {
+  if (path in TYPE_BY_PATH) {
+    const parsed = parseEvent(body, now, TYPE_BY_PATH[path]);
+    if (!parsed.ok) throw new Error(`400:${parsed.error}`);
+    const r = await insertEvents(db, [parsed.row]);
+    return r.inserted;
+  }
+  if (path === "/v1/batch") {
+    const batch = (body as { batch?: unknown[] })?.batch;
+    if (!Array.isArray(batch)) throw new Error("400:batch required");
+    const rows = [];
+    for (const item of batch) {
+      const parsed = parseEvent(item, now);
+      if (!parsed.ok) throw new Error(`400:${parsed.error}`);
+      rows.push(parsed.row);
+    }
+    return (await insertEvents(db, rows)).inserted;
+  }
+  if (path === "/v1/metrics") {
+    if (body && typeof body === "object" && "resourceMetrics" in body) {
+      const parsed = parseOtlpMetrics(body, now, cfg.histogramBounds);
+      if (!parsed.ok) throw new Error("400:invalid otlp metrics");
+      return (await insertMetrics(db, parsed.rows)).inserted;
+    }
+    const parsed = parseThinMetrics(body, now, cfg.histogramBounds);
+    if (!parsed.ok) throw new Error(`400:${parsed.error}`);
+    return (await insertMetrics(db, parsed.rows)).inserted;
+  }
+  if (path === "/v1/traces") {
+    const parsed = parseOtlpTraces(body, now);
+    if (!parsed.ok) throw new Error("400:invalid otlp traces");
+    return (await insertSpans(db, parsed.rows)).inserted;
+  }
+  if (path === "/v1/logs") {
+    const parsed = parseOtlpLogs(body, now);
+    if (!parsed.ok) throw new Error("400:invalid otlp logs");
+    return (await insertLogs(db, parsed.rows)).inserted;
+  }
+  throw new Error("400:unknown path");
+}
