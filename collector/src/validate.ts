@@ -30,17 +30,6 @@ export function validateBodySize(
   return bytes > limit ? "too_large" : "ok";
 }
 
-export function validateWriteKey(
-  header: string | null,
-  writeKey: string | null,
-): "ok" | "unauthorized" {
-  if (!writeKey) return "ok";
-  if (!header?.startsWith("Basic ")) return "unauthorized";
-  const decoded = Buffer.from(header.slice(6), "base64").toString("utf8");
-  const key = decoded.endsWith(":") ? decoded.slice(0, -1) : decoded.split(":")[0];
-  return key === writeKey ? "ok" : "unauthorized";
-}
-
 export function parseEvent(
   body: unknown,
   now: Date,

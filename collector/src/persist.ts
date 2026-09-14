@@ -6,6 +6,7 @@ import type { MetricRow } from "./metrics_fill";
 
 export type SpanRow = {
   message_id: string;
+  instance: string;
   trace_id: string;
   span_id: string;
   start_time: Date;
@@ -16,10 +17,14 @@ export type SpanRow = {
 
 export type LogRow = {
   message_id: string;
+  instance: string;
   time: Date;
   received_at: Date;
   payload: unknown;
 };
+
+type StampedEventRow = EventRow & { instance: string };
+type StampedMetricRow = MetricRow & { instance: string };
 
 async function seen(connection: DuckDBConnection, table: string, id: string) {
   const stmt = await connection.prepare(
@@ -56,7 +61,7 @@ async function fillOutbox(
 
 export async function insertEvents(
   db: CollectorDb,
-  rows: EventRow[],
+  rows: StampedEventRow[],
 ): Promise<{ inserted: number; duplicates: number }> {
   let inserted = 0;
   let duplicates = 0;
@@ -67,9 +72,9 @@ export async function insertEvents(
     }
     const stmt = await db.connection.prepare(`
       INSERT INTO events
-        (message_id, type, event, user_id, anonymous_id, timestamp, received_at, properties, traits, context)
+        (message_id, type, event, user_id, anonymous_id, timestamp, received_at, properties, traits, context, instance)
       VALUES
-        ($1, $2, $3, $4, $5, $6, $7, $8::JSON::VARIANT, $9::JSON::VARIANT, $10::JSON::VARIANT)
+        ($1, $2, $3, $4, $5, $6, $7, $8::JSON::VARIANT, $9::JSON::VARIANT, $10::JSON::VARIANT, $11)
     `);
     stmt.bindVarchar(1, row.message_id);
     stmt.bindVarchar(2, row.type);
@@ -84,6 +89,7 @@ export async function insertEvents(
     stmt.bindVarchar(8, JSON.stringify(row.properties ?? {}));
     stmt.bindVarchar(9, JSON.stringify(row.traits ?? {}));
     stmt.bindVarchar(10, JSON.stringify(row.context ?? {}));
+    stmt.bindVarchar(11, row.instance);
     await stmt.run();
     if (!db.triggersEnabled) {
       await fillOutbox(db.connection, "/v1/batch", row.message_id, row.received_at, {
@@ -109,7 +115,7 @@ export async function insertEvents(
 
 export async function insertMetrics(
   db: CollectorDb,
-  rows: MetricRow[],
+  rows: StampedMetricRow[],
 ): Promise<{ inserted: number; duplicates: number }> {
   let inserted = 0;
   let duplicates = 0;
@@ -120,9 +126,9 @@ export async function insertMetrics(
     }
     const stmt = await db.connection.prepare(`
       INSERT INTO metrics
-        (message_id, name, type, unit, attributes, time, received_at, value, count, sum, min, max, buckets)
+        (message_id, name, type, unit, attributes, time, received_at, value, count, sum, min, max, buckets, instance)
       VALUES
-        ($1, $2, $3, $4, $5::JSON::VARIANT, $6, $7, $8, $9, $10, $11, $12, $13::JSON::VARIANT)
+        ($1, $2, $3, $4, $5::JSON::VARIANT, $6, $7, $8, $9, $10, $11, $12, $13::JSON::VARIANT, $14)
     `);
     stmt.bindVarchar(1, row.message_id);
     stmt.bindVarchar(2, row.name);
@@ -139,6 +145,7 @@ export async function insertMetrics(
     stmt.bindDouble(11, row.min);
     stmt.bindDouble(12, row.max);
     stmt.bindVarchar(13, JSON.stringify(row.buckets));
+    stmt.bindVarchar(14, row.instance);
     await stmt.run();
     if (!db.triggersEnabled) {
       await fillOutbox(db.connection, "/v1/metrics", row.message_id, row.received_at, {
@@ -178,9 +185,9 @@ export async function insertSpans(
     }
     const stmt = await db.connection.prepare(`
       INSERT INTO otel_spans
-        (message_id, trace_id, span_id, start_time, end_time, received_at, payload)
+        (message_id, trace_id, span_id, start_time, end_time, received_at, payload, instance)
       VALUES
-        ($1, $2, $3, $4, $5, $6, $7::JSON::VARIANT)
+        ($1, $2, $3, $4, $5, $6, $7::JSON::VARIANT, $8)
     `);
     stmt.bindVarchar(1, row.message_id);
     stmt.bindVarchar(2, row.trace_id);
@@ -190,6 +197,7 @@ export async function insertSpans(
     else stmt.bindVarchar(5, iso(row.end_time));
     stmt.bindVarchar(6, iso(row.received_at));
     stmt.bindVarchar(7, JSON.stringify(row.payload ?? {}));
+    stmt.bindVarchar(8, row.instance);
     await stmt.run();
     if (!db.triggersEnabled) {
       await fillOutbox(db.connection, "/v1/traces", row.message_id, row.received_at, {
@@ -213,13 +221,14 @@ export async function insertLogs(
       continue;
     }
     const stmt = await db.connection.prepare(`
-      INSERT INTO otel_logs (message_id, time, received_at, payload)
-      VALUES ($1, $2, $3, $4::JSON::VARIANT)
+      INSERT INTO otel_logs (message_id, time, received_at, payload, instance)
+      VALUES ($1, $2, $3, $4::JSON::VARIANT, $5)
     `);
     stmt.bindVarchar(1, row.message_id);
     stmt.bindVarchar(2, iso(row.time));
     stmt.bindVarchar(3, iso(row.received_at));
     stmt.bindVarchar(4, JSON.stringify(row.payload ?? {}));
+    stmt.bindVarchar(5, row.instance);
     await stmt.run();
     if (!db.triggersEnabled) {
       await fillOutbox(db.connection, "/v1/logs", row.message_id, row.received_at, {

@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS events (
   received_at TIMESTAMP,
   properties VARIANT,
   traits VARIANT,
-  context VARIANT
+  context VARIANT,
+  instance VARCHAR
 );
 
 CREATE TABLE IF NOT EXISTS metrics (
@@ -30,7 +31,8 @@ CREATE TABLE IF NOT EXISTS metrics (
   sum DOUBLE,
   min DOUBLE,
   max DOUBLE,
-  buckets VARIANT
+  buckets VARIANT,
+  instance VARCHAR
 );
 
 CREATE TABLE IF NOT EXISTS otel_spans (
@@ -40,14 +42,16 @@ CREATE TABLE IF NOT EXISTS otel_spans (
   start_time TIMESTAMP,
   end_time TIMESTAMP,
   received_at TIMESTAMP,
-  payload VARIANT
+  payload VARIANT,
+  instance VARCHAR
 );
 
 CREATE TABLE IF NOT EXISTS otel_logs (
   message_id VARCHAR,
   time TIMESTAMP,
   received_at TIMESTAMP,
-  payload VARIANT
+  payload VARIANT,
+  instance VARCHAR
 );
 
 CREATE TABLE IF NOT EXISTS relay_outbox (

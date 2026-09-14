@@ -37,3 +37,16 @@ export function invertMap(forward: Map<string, string>): Map<string, string> {
   for (const [k, v] of forward) out.set(v, k);
   return out;
 }
+
+export function resolveInstance(
+  authorization: string | null,
+  instanceByKey: Map<string, string>,
+  defaultInstance: string,
+): { ok: true; instance: string } | { ok: false } {
+  if (instanceByKey.size === 0) return { ok: true, instance: defaultInstance };
+  if (!authorization?.startsWith("Basic ")) return { ok: false };
+  const decoded = Buffer.from(authorization.slice(6), "base64").toString("utf8");
+  const key = decoded.endsWith(":") ? decoded.slice(0, -1) : decoded.split(":")[0];
+  const instance = instanceByKey.get(key);
+  return instance ? { ok: true, instance } : { ok: false };
+}

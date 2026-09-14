@@ -18,6 +18,7 @@ export async function openCollectorDb(path: string): Promise<CollectorDb> {
   });
   const connection = await instance.connect();
   await applySchema(connection);
+  await migrateInstanceColumn(connection);
   const triggersEnabled = await applyTriggers(connection);
   return {
     instance,
@@ -31,6 +32,19 @@ export async function openCollectorDb(path: string): Promise<CollectorDb> {
 
 export async function applySchema(connection: DuckDBConnection) {
   await connection.run(readFileSync(join(here, "schema.sql"), "utf8"));
+}
+
+export async function migrateInstanceColumn(connection: DuckDBConnection) {
+  for (const table of ["events", "metrics", "otel_spans", "otel_logs"]) {
+    try {
+      await connection.run(`ALTER TABLE ${table} ADD COLUMN instance VARCHAR`);
+    } catch {
+      /* already present */
+    }
+    await connection.run(
+      `UPDATE ${table} SET instance = 'local' WHERE instance IS NULL`,
+    );
+  }
 }
 
 export async function applyTriggers(connection: DuckDBConnection): Promise<boolean> {
