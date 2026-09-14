@@ -1,4 +1,4 @@
-FROM collector.events
+FROM events
 SELECT
   date_trunc('day', timestamp) AS day,
   event,

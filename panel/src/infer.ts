@@ -113,7 +113,7 @@ export async function inferEvents(
       timestamp,
       count(*) OVER (PARTITION BY event) AS n,
       max(timestamp) OVER (PARTITION BY event) AS last_seen
-    FROM collector.events
+    FROM events
     WHERE event IS NOT NULL
   `);
   const used = new Map<string, Set<string>>();
@@ -135,7 +135,7 @@ export async function inferEvents(
 
   const seriesReader = await connection.runAndReadAll(`
     SELECT event, date_trunc('day', timestamp)::DATE AS day, count(*) AS n
-    FROM collector.events
+    FROM events
     WHERE event IS NOT NULL
       AND timestamp >= current_date - INTERVAL 13 DAY
     GROUP BY ALL
@@ -178,7 +178,7 @@ export async function inferMetrics(
       time,
       count(*) OVER (PARTITION BY name) AS n,
       max(time) OVER (PARTITION BY name) AS last_seen
-    FROM collector.metrics
+    FROM metrics
   `);
   const used = new Map<string, Set<string>>();
   const counts = new Map<string, number>();
@@ -199,7 +199,7 @@ export async function inferMetrics(
 
   const seriesReader = await connection.runAndReadAll(`
     SELECT name, date_trunc('day', time)::DATE AS day, count(*) AS n
-    FROM collector.metrics
+    FROM metrics
     WHERE time >= current_date - INTERVAL 13 DAY
     GROUP BY ALL
   `);

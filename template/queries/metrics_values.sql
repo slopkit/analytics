@@ -1,3 +1,3 @@
-FROM collector.metrics
+FROM metrics
 SELECT name, time, value, unit
 ORDER BY time
