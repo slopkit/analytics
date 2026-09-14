@@ -89,7 +89,10 @@ describe("collector quack proxy", () => {
         async ({ url }) => {
           const res = await fetch(`${url}/attach`, {
             method: "POST",
-            headers: { "content-type": "application/duckdb" },
+            headers: {
+              "content-type": "application/duckdb",
+              "x-quack-token": "panel-token",
+            },
             body: "duckdb-bytes",
           });
           expect(res.status).toBe(200);
@@ -100,6 +103,38 @@ describe("collector quack proxy", () => {
           });
           const health = await fetch(`${url}/health`);
           expect(await health.text()).toBe("ok");
+        },
+      );
+    } finally {
+      quack.stop();
+    }
+  });
+
+  test("denies a product token from reading the main schema", async () => {
+    const quack = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch() {
+        return new Response("should not reach Quack");
+      },
+    });
+    try {
+      await startCollector(
+        {
+          COLLECTOR_QUACK_URI: `quack:127.0.0.1:${quack.port}`,
+          COLLECTOR_QUACK_PROXY: "1",
+          COLLECTOR_QUACK_TOKENS: "roast:tok_roast",
+        },
+        async ({ url }) => {
+          const res = await fetch(`${url}/query`, {
+            method: "POST",
+            headers: {
+              "content-type": "text/plain",
+              "x-quack-token": "tok_roast",
+            },
+            body: "SELECT * FROM main.events",
+          });
+          expect(res.status).toBe(403);
         },
       );
     } finally {

@@ -50,3 +50,30 @@ export function resolveInstance(
   const instance = instanceByKey.get(key);
   return instance ? { ok: true, instance } : { ok: false };
 }
+
+export function allowQuackSql(
+  sql: string,
+  instance: string,
+  knownInstances: string[],
+): boolean {
+  const stripped = sql
+    .replace(/--[^\r\n]*(?:\r\n|\r|\n|$)/g, "\n")
+    .replace(/\/\*[\s\S]*?\*\//g, " ");
+  if (
+    /\b(INSERT|UPDATE|DELETE|MERGE|COPY|CREATE|DROP|ALTER|CALL|ATTACH|DETACH|PRAGMA|INSTALL|LOAD)\b/i.test(
+      stripped,
+    )
+  ) {
+    return false;
+  }
+  if (instance === "root") return true;
+  const known = new Set(knownInstances);
+  const qualifiers = /\b([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*([A-Za-z_][A-Za-z0-9_]*)\b/g;
+  for (const match of stripped.matchAll(qualifiers)) {
+    const schema = match[1];
+    if (schema === "main" || (schema !== instance && known.has(schema))) {
+      return false;
+    }
+  }
+  return true;
+}
