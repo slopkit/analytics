@@ -1,7 +1,7 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
 import type { CollectorConfig } from "./config";
 import type { CollectorDb } from "./db";
-import { notifyPanel } from "./notify";
+import { notifyInstancePanels } from "./notify";
 import { parseOtlpLogs, parseOtlpMetrics, parseOtlpTraces } from "./otel";
 import { insertEvents, insertLogs, insertMetrics, insertSpans } from "./persist";
 import { parseThinMetrics } from "./metrics_fill";
@@ -72,7 +72,11 @@ export function startCollectorHttp(
         );
         await ensureSchema(db.connection, resolved.instance);
         if (inserted > 0) {
-          await notifyPanel(cfg.panelNotifyUrl, fetchImpl);
+          await notifyInstancePanels(
+            cfg.panelNotifyUrls,
+            resolved.instance,
+            fetchImpl,
+          );
         }
         return Response.json({ success: true });
       } catch (err) {
