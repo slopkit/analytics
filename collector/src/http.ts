@@ -6,6 +6,7 @@ import { insertEvents, insertLogs, insertMetrics, insertSpans } from "./persist"
 import { parseThinMetrics } from "./metrics_fill";
 import { resolveInstance } from "./instance";
 import { proxyQuack, shouldProxyQuack } from "./quack";
+import { ensureInstanceSchema } from "./schemas";
 import { parseEvent, validateBodySize } from "./validate";
 
 const TYPE_BY_PATH: Record<string, string> = {
@@ -65,6 +66,7 @@ export function startCollectorHttp(
           db,
         );
         if (inserted > 0) {
+          await ensureInstanceSchema(db.connection, resolved.instance);
           await notifyPanel(cfg.panelNotifyUrl, fetchImpl);
         }
         return Response.json({ success: true });
