@@ -1,11 +1,17 @@
 include:
-  - component: $CI_SERVER_FQDN/slopkit/push/deploy@latest
+  - component: $CI_SERVER_FQDN/slopkit/push/deploy@main
     inputs:
       deploy_nix: deploy.nix
       push_root_domain: slopkit.dev
 
+stages:
+  - deploy
+
 deploy:
   extends: .push:deploy
+  environment:
+    name: production
+    url: https://analytics.slopkit.dev
 
 deploy_review:
   extends: .push:review

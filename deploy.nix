@@ -1,6 +1,6 @@
 {
   app = {
-    name = "product-analytics";
+    name = "analytics";
     type = "dockerfile";
     env = {
       COLLECTOR_QUACK_TOKEN = "panel-token";
