@@ -1,4 +1,10 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, test } from "bun:test";
+import { loadConfig } from "../src/config";
+import { applyOptOut, openCollectorDb } from "../src/db";
+import { startCollectorHttp } from "../src/http";
 import { withTempDb } from "./helpers";
 import { ensureInstanceSchema } from "../src/schemas";
 
@@ -21,4 +27,50 @@ test("roast views filter; root views do not", async () => {
     );
     expect(root.getRowObjectsJS().map((r) => r.event)).toEqual(["A", "B"]);
   });
+});
+
+test("dedup retry ensures schema after persist succeeds", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pa-col-"));
+  const cfg = loadConfig({
+    COLLECTOR_HTTP_HOST: "127.0.0.1",
+    COLLECTOR_HTTP_PORT: "0",
+    COLLECTOR_DUCKDB_PATH: join(dir, "collector.duckdb"),
+    COLLECTOR_INSTANCE: "roast",
+  });
+  const db = await openCollectorDb(cfg.duckdbPath);
+  await applyOptOut(db.connection, cfg.optOut);
+  let calls = 0;
+  const http = startCollectorHttp(cfg, db, fetch, async (connection, instance) => {
+    calls++;
+    if (calls === 1) throw new Error("schema fail");
+    await ensureInstanceSchema(connection, instance);
+  });
+  const body = {
+    type: "track",
+    event: "Signed Up",
+    userId: "u1",
+    messageId: "m-schema-retry",
+  };
+  try {
+    const first = await fetch(`${http.url}/v1/track`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(first.status).toBe(503);
+    const retry = await fetch(`${http.url}/v1/track`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(retry.status).toBe(200);
+    const view = await db.connection.runAndReadAll(
+      `SELECT event FROM roast.events`,
+    );
+    expect(view.getRowObjectsJS()).toEqual([{ event: "Signed Up" }]);
+  } finally {
+    await http.stop();
+    await db.close();
+    await rm(dir, { recursive: true, force: true });
+  }
 });

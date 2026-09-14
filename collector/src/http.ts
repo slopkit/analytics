@@ -1,3 +1,4 @@
+import type { DuckDBConnection } from "@duckdb/node-api";
 import type { CollectorConfig } from "./config";
 import type { CollectorDb } from "./db";
 import { notifyPanel } from "./notify";
@@ -22,6 +23,10 @@ export function startCollectorHttp(
   cfg: CollectorConfig,
   db: CollectorDb,
   fetchImpl: typeof fetch = fetch,
+  ensureSchema: (
+    connection: DuckDBConnection,
+    instance: string,
+  ) => Promise<void> = ensureInstanceSchema,
 ): { url: string; stop(): Promise<void> } {
   const server = Bun.serve({
     hostname: cfg.httpHost,
@@ -65,8 +70,8 @@ export function startCollectorHttp(
           cfg,
           db,
         );
+        await ensureSchema(db.connection, resolved.instance);
         if (inserted > 0) {
-          await ensureInstanceSchema(db.connection, resolved.instance);
           await notifyPanel(cfg.panelNotifyUrl, fetchImpl);
         }
         return Response.json({ success: true });
