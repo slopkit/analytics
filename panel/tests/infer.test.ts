@@ -26,13 +26,12 @@ async function withInferDb(fn: (connection: DuckDBConnection) => Promise<void>) 
   const dir = await mkdtemp(join(tmpdir(), "pa-infer-"));
   const db = await openPanelDb(join(dir, "panel.duckdb"));
   await db.connection.run(`
-    CREATE SCHEMA collector;
-    CREATE TABLE collector.events (
+    CREATE TABLE events (
       event VARCHAR,
       timestamp TIMESTAMP,
       properties VARIANT
     );
-    CREATE TABLE collector.metrics (
+    CREATE TABLE metrics (
       name VARCHAR,
       time TIMESTAMP,
       attributes VARIANT
@@ -49,7 +48,7 @@ async function withInferDb(fn: (connection: DuckDBConnection) => Promise<void>) 
 test("inferEvents marks used vs promoted fields and fills a 14-day series", async () => {
   await withInferDb(async (connection) => {
     await connection.run(`
-      INSERT INTO collector.events VALUES
+      INSERT INTO events VALUES
         ('Signed Up', now() - INTERVAL 1 DAY, '{"plan":"pro","email":"a@b.c"}'::JSON::VARIANT),
         ('Signed Up', now(), '{"plan":"free"}'::JSON::VARIANT);
     `);
@@ -82,7 +81,7 @@ test("inferEvents marks used vs promoted fields and fills a 14-day series", asyn
 test("inferMetrics unions attributes with catalog fields", async () => {
   await withInferDb(async (connection) => {
     await connection.run(`
-      INSERT INTO collector.metrics VALUES
+      INSERT INTO metrics VALUES
         ('request.duration', now(), '{"route":"/v1/track"}'::JSON::VARIANT);
     `);
     const catalog = new Map([

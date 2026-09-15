@@ -1,4 +1,4 @@
-FROM collector.metrics
+FROM metrics
 SELECT
   name,
   min(value) AS min,

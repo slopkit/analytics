@@ -10,8 +10,9 @@ From the repo root, in two terminals:
 export LD_LIBRARY_PATH=/nix/store/l7d6vwajpfvgsd3j4cr25imd1mzb7d1d-gcc-14.3.0-lib/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
 export COLLECTOR_DUCKDB_PATH="$PWD/collector.duckdb"
 export COLLECTOR_HTTP_PORT=7410
-export COLLECTOR_QUACK_TOKEN=panel-token
-export COLLECTOR_PANEL_NOTIFY_URL=http://127.0.0.1:7411/internal/notify
+export COLLECTOR_INSTANCE=local
+export COLLECTOR_QUACK_TOKENS=local:panel-token
+export COLLECTOR_PANEL_NOTIFY_URLS=local:http://127.0.0.1:7411/internal/notify
 bun run collector
 ```
 
@@ -19,10 +20,21 @@ bun run collector
 export LD_LIBRARY_PATH=/nix/store/l7d6vwajpfvgsd3j4cr25imd1mzb7d1d-gcc-14.3.0-lib/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
 export COLLECTOR_DUCKDB_PATH="$PWD/collector.duckdb"
 export PANEL_REPO="$PWD/template"
+export PANEL_INSTANCE=local
 export PANEL_HTTP_PORT=7411
 export PANEL_QUACK_TOKEN=panel-token
 bun run panel
 ```
+
+Both instance variables default to `local`, so the two explicit assignments above may be omitted. A shared collector uses comma-separated maps:
+
+```bash
+export COLLECTOR_WRITE_KEYS=roast:sk_roast,hurl:sk_hurl,root:sk_root
+export COLLECTOR_QUACK_TOKENS=roast:tok_roast,hurl:tok_hurl,root:tok_root
+export COLLECTOR_PANEL_NOTIFY_URLS=roast:http://roast/internal/notify,hurl:http://hurl/internal/notify,root:http://root/internal/notify
+```
+
+Set each panel's `PANEL_INSTANCE` and `PANEL_QUACK_TOKEN` to its matching map entry. `COLLECTOR_INSTANCE` selects the default local instance and the token served by Quack.
 
 If Quack attach fails, the panel ATTACHes `COLLECTOR_DUCKDB_PATH` read-only so a local demo still works.
 

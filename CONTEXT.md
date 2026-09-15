@@ -13,8 +13,16 @@ The Bun process that attaches to an instance's DuckDB over Quack, materializes n
 _Avoid_: studio, warehouse, BI tool, frontend, Evidence
 
 **Instance**:
-One collector, one collector DuckDB file, and one panel (plus that panel's working tree and cache). Local on a user's machine, or global on our infra.
-_Avoid_: deployment, environment, node
+One panel, that panel's working tree and cache, and one slice of collector data. Every domain row is stamped `instance`. Locally the instance also owns the collector and the DuckDB file. On our infra, many instances share one collector and one file. The name is a DuckDB schema on the collector (`roast`, `root`) and the panel catalog. The panel emits `USE <instance>.collector` on startup. Each instance has collector views that expose only its rows (root is unfiltered). The panel exposes them as `<instance>.collector.events`. Authored SQL is `FROM events`. Tokenless binary Quack frames rely on filtered views and network placement; text SQL requires a mapped HTTP token and passes an allow-list.
+_Avoid_: namespace, deployment, environment, node, tenant
+
+**Root**:
+The reserved instance whose views are `SELECT *` from `main` (every product). Its write key stamps `instance = 'root'`. Its Quack token may name `main` and every instance schema. Product tokens may not.
+_Avoid_: admin, global (unless you mean our hosted collector), superuser
+
+**Write key**:
+The Segment-style `Authorization: Basic` secret on `/v1`. The collector maps each key to one instance and stamps that column. It is not the Quack token.
+_Avoid_: namespace, API key (unless you mean this header), Quack token
 
 **Event**:
 A Segment-shaped HTTP JSON record (`identify`, `track`, and the rest) stored as a row. Semi-structured fields (`properties`, `traits`, `context`) are DuckDB `VARIANT`. Apps send it over HTTP, never over Quack or the Appender.

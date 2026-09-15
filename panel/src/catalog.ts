@@ -42,7 +42,7 @@ export async function applyCatalogViews(connection: DuckDBConnection, catalog: C
     await connection.run(`
       CREATE OR REPLACE TEMP VIEW ${view} AS
       SELECT * EXCLUDE (properties), properties::${structSql} AS properties
-      FROM collector.events
+      FROM events
       WHERE event = '${name.replace(/'/g, "''")}'
     `);
   }
@@ -51,7 +51,7 @@ export async function applyCatalogViews(connection: DuckDBConnection, catalog: C
     await connection.run(`
       CREATE OR REPLACE TEMP VIEW ${view} AS
       SELECT * EXCLUDE (attributes), attributes::${structSql} AS attributes
-      FROM collector.metrics
+      FROM metrics
       WHERE name = '${name.replace(/'/g, "''")}'
     `);
   }

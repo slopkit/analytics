@@ -1,4 +1,4 @@
-FROM collector.events
+FROM events
 SELECT
   timestamp,
   type,

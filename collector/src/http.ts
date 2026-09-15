@@ -1,11 +1,14 @@
+import type { DuckDBConnection } from "@duckdb/node-api";
 import type { CollectorConfig } from "./config";
 import type { CollectorDb } from "./db";
-import { notifyPanel } from "./notify";
+import { notifyInstancePanels } from "./notify";
 import { parseOtlpLogs, parseOtlpMetrics, parseOtlpTraces } from "./otel";
 import { insertEvents, insertLogs, insertMetrics, insertSpans } from "./persist";
 import { parseThinMetrics } from "./metrics_fill";
+import { resolveInstance } from "./instance";
 import { proxyQuack, shouldProxyQuack } from "./quack";
-import { parseEvent, validateBodySize, validateWriteKey } from "./validate";
+import { ensureInstanceSchema } from "./schemas";
+import { parseEvent, validateBodySize } from "./validate";
 
 const TYPE_BY_PATH: Record<string, string> = {
   "/v1/track": "track",
@@ -20,7 +23,36 @@ export function startCollectorHttp(
   cfg: CollectorConfig,
   db: CollectorDb,
   fetchImpl: typeof fetch = fetch,
+  ensureSchema: (
+    connection: DuckDBConnection,
+    instance: string,
+  ) => Promise<void> = ensureInstanceSchema,
 ): { url: string; stop(): Promise<void> } {
+  const knownInstances = [
+    ...new Set([
+      cfg.defaultInstance,
+      ...cfg.writeKeys.keys(),
+      ...cfg.quackTokens.keys(),
+      ...cfg.panelNotifyUrls.keys(),
+    ]),
+  ];
+  const confirmedSchemas = new Set<string>();
+  const pendingSchemaEnsures = new Map<string, Promise<void>>();
+  const ensureSchemaOnce = async (instance: string) => {
+    if (confirmedSchemas.has(instance)) return;
+    let pending = pendingSchemaEnsures.get(instance);
+    if (!pending) {
+      pending = ensureSchema(db.connection, instance)
+        .then(() => {
+          confirmedSchemas.add(instance);
+        })
+        .finally(() => {
+          pendingSchemaEnsures.delete(instance);
+        });
+      pendingSchemaEnsures.set(instance, pending);
+    }
+    await pending;
+  };
   const server = Bun.serve({
     hostname: cfg.httpHost,
     port: cfg.httpPort,
@@ -30,12 +62,22 @@ export function startCollectorHttp(
         return new Response("ok");
       }
       if (shouldProxyQuack(url.pathname, cfg.quackProxy)) {
-        return proxyQuack(req, cfg.quackUri);
+        return proxyQuack(req, cfg.quackUri, {
+          instance: cfg.defaultInstance,
+          knownInstances,
+          instanceByQuackToken: cfg.instanceByQuackToken,
+          servedToken: cfg.servedQuackToken,
+        });
       }
       if (req.method !== "POST") {
         return new Response("not found", { status: 404 });
       }
-      if (validateWriteKey(req.headers.get("authorization"), cfg.writeKey) !== "ok") {
+      const resolved = resolveInstance(
+        req.headers.get("authorization"),
+        cfg.instanceByKey,
+        cfg.defaultInstance,
+      );
+      if (!resolved.ok) {
         return new Response("unauthorized", { status: 401 });
       }
       const raw = await req.arrayBuffer();
@@ -49,17 +91,34 @@ export function startCollectorHttp(
         return new Response("invalid json", { status: 400 });
       }
       const now = new Date();
+      let resolvedRows: number;
       try {
-        const inserted = await handleRoute(url.pathname, body, now, cfg, db);
-        if (inserted > 0) {
-          await notifyPanel(cfg.panelNotifyUrl, fetchImpl);
-        }
-        return Response.json({ success: true });
+        resolvedRows = await handleRoute(
+          url.pathname,
+          body,
+          now,
+          resolved.instance,
+          cfg,
+          db,
+        );
       } catch (err) {
         const msg = err instanceof Error ? err.message : "error";
         if (msg.startsWith("400:")) {
           return new Response(msg.slice(4), { status: 400 });
         }
+        return new Response("persist failed", { status: 503 });
+      }
+      try {
+        await ensureSchemaOnce(resolved.instance);
+        if (resolvedRows > 0) {
+          await notifyInstancePanels(
+            cfg.panelNotifyUrls,
+            resolved.instance,
+            fetchImpl,
+          );
+        }
+        return Response.json({ success: true });
+      } catch {
         return new Response("persist failed", { status: 503 });
       }
     },
@@ -76,14 +135,15 @@ async function handleRoute(
   path: string,
   body: unknown,
   now: Date,
+  instance: string,
   cfg: CollectorConfig,
   db: CollectorDb,
 ): Promise<number> {
   if (path in TYPE_BY_PATH) {
     const parsed = parseEvent(body, now, TYPE_BY_PATH[path]);
     if (!parsed.ok) throw new Error(`400:${parsed.error}`);
-    const r = await insertEvents(db, [parsed.row]);
-    return r.inserted;
+    await insertEvents(db, [{ ...parsed.row, instance }]);
+    return 1;
   }
   if (path === "/v1/batch") {
     const batch = (body as { batch?: unknown[] })?.batch;
@@ -92,29 +152,34 @@ async function handleRoute(
     for (const item of batch) {
       const parsed = parseEvent(item, now);
       if (!parsed.ok) throw new Error(`400:${parsed.error}`);
-      rows.push(parsed.row);
+      rows.push({ ...parsed.row, instance });
     }
-    return (await insertEvents(db, rows)).inserted;
+    await insertEvents(db, rows);
+    return rows.length;
   }
   if (path === "/v1/metrics") {
     if (body && typeof body === "object" && "resourceMetrics" in body) {
       const parsed = parseOtlpMetrics(body, now, cfg.histogramBounds);
       if (!parsed.ok) throw new Error("400:invalid otlp metrics");
-      return (await insertMetrics(db, parsed.rows)).inserted;
+      await insertMetrics(db, parsed.rows.map((row) => ({ ...row, instance })));
+      return parsed.rows.length;
     }
     const parsed = parseThinMetrics(body, now, cfg.histogramBounds);
     if (!parsed.ok) throw new Error(`400:${parsed.error}`);
-    return (await insertMetrics(db, parsed.rows)).inserted;
+    await insertMetrics(db, parsed.rows.map((row) => ({ ...row, instance })));
+    return parsed.rows.length;
   }
   if (path === "/v1/traces") {
     const parsed = parseOtlpTraces(body, now);
     if (!parsed.ok) throw new Error("400:invalid otlp traces");
-    return (await insertSpans(db, parsed.rows)).inserted;
+    await insertSpans(db, parsed.rows.map((row) => ({ ...row, instance })));
+    return parsed.rows.length;
   }
   if (path === "/v1/logs") {
     const parsed = parseOtlpLogs(body, now);
     if (!parsed.ok) throw new Error("400:invalid otlp logs");
-    return (await insertLogs(db, parsed.rows)).inserted;
+    await insertLogs(db, parsed.rows.map((row) => ({ ...row, instance })));
+    return parsed.rows.length;
   }
   throw new Error("400:unknown path");
 }

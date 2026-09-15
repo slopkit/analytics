@@ -20,6 +20,7 @@ export function shouldFetch(
 
 export async function materialize(
   connection: DuckDBConnection,
+  panelCatalog: string,
   name: string,
   sql: string,
   cacheDir: string,
@@ -29,13 +30,17 @@ export async function materialize(
     throw new Error(`invalid cache name ${name}`);
   }
   mkdirSync(cacheDir, { recursive: true });
-  await connection.run(`CREATE OR REPLACE TABLE cache.${name} AS ${sql}`);
-  const count = await connection.runAndReadAll(`SELECT count(*) AS n FROM cache.${name}`);
+  await connection.run(
+    `CREATE OR REPLACE TABLE "${panelCatalog}".cache.${name} AS ${sql}`,
+  );
+  const count = await connection.runAndReadAll(
+    `SELECT count(*) AS n FROM "${panelCatalog}".cache.${name}`,
+  );
   const rows = Number((count.getRowObjectsJS()[0] as { n: number }).n);
   const tmp = join(cacheDir, `.${name}.parquet.tmp`);
   const dest = join(cacheDir, `${name}.parquet`);
   await connection.run(
-    `COPY cache.${name} TO '${tmp.replace(/'/g, "''")}' (FORMAT parquet)`,
+    `COPY "${panelCatalog}".cache.${name} TO '${tmp.replace(/'/g, "''")}' (FORMAT parquet)`,
   );
   renameSync(tmp, dest);
   const bytes = statSync(dest).size;

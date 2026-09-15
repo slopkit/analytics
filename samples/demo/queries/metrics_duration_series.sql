@@ -1,4 +1,4 @@
-FROM collector.metrics
+FROM metrics
 SELECT
   time_bucket(INTERVAL '4 hours', time) AS bucket,
   min(value) AS min,

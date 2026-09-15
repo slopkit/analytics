@@ -3,8 +3,9 @@
     name = "analytics";
     type = "dockerfile";
     env = {
-      COLLECTOR_QUACK_TOKEN = "panel-token";
-      PANEL_QUACK_TOKEN = "panel-token";
+      COLLECTOR_WRITE_KEYS = "root:sk_root";
+      COLLECTOR_QUACK_TOKENS = "root:tok_root";
+      COLLECTOR_INSTANCE = "root";
     };
     components = {
       collector = {
@@ -19,7 +20,7 @@
           COLLECTOR_DUCKDB_PATH = "/data/collector.duckdb";
           COLLECTOR_QUACK_URI = "quack:127.0.0.1";
           COLLECTOR_QUACK_PROXY = "1";
-          COLLECTOR_PANEL_NOTIFY_URL = "http://panel/internal/notify";
+          COLLECTOR_PANEL_NOTIFY_URLS = "root:http://panel/internal/notify";
         };
       };
       panel = {
@@ -36,6 +37,8 @@
           PANEL_CACHE_DIR = "/data/cache";
           PANEL_QUACK_URI = "quack:collector:80";
           PANEL_COLLECTOR_URL = "http://collector";
+          PANEL_INSTANCE = "root";
+          PANEL_QUACK_TOKEN = "tok_root";
         };
       };
     };

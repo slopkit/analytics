@@ -1,4 +1,4 @@
-FROM collector.metrics
+FROM metrics
 SELECT
   variant_extract(attributes, 'route')::VARCHAR AS route,
   quantile_cont(value, 0.5) AS p50,
