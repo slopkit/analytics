@@ -28,6 +28,7 @@
       panel = {
         dockerfile = "deploy/panel.Dockerfile";
         port = 80;
+        deploy.strategy = "recreate";
         prefix = [ "/" ];
         healthPath = "/health";
         storage.enable = true;
