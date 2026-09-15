@@ -35,7 +35,13 @@ export async function openPanelDb(path: string): Promise<PanelDb> {
 
 export async function attachCollector(
   connection: DuckDBConnection,
-  opts: { quackUri: string; token: string; filePath?: string },
+  opts: {
+    quackUri: string;
+    token: string;
+    filePath?: string;
+    attachAttempts?: number;
+    attachDelayMs?: number;
+  },
   alias = "_src",
 ) {
   try {
@@ -50,17 +56,26 @@ export async function attachCollector(
   const q = quackUriWithToken(opts.quackUri, opts.token).replace(/'/g, "''");
   const tok = opts.token.replace(/'/g, "''");
   const ssl = quackHostIsLoopback(opts.quackUri) ? "" : ", DISABLE_SSL true";
-  try {
-    await connection.run(`ATTACH '${q}' AS ${alias} (TOKEN '${tok}', READ_ONLY${ssl})`);
-    return;
-  } catch (err) {
-    if (!opts.filePath) {
-      const detail = err instanceof Error ? err.message : String(err);
-      throw new Error(`quack attach failed: ${detail}`);
+  const attempts = Math.max(1, opts.attachAttempts ?? (opts.filePath ? 1 : 12));
+  const delayMs = opts.attachDelayMs ?? 500;
+  let lastErr: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      await connection.run(`ATTACH '${q}' AS ${alias} (TOKEN '${tok}', READ_ONLY${ssl})`);
+      return;
+    } catch (err) {
+      lastErr = err;
+      if (i + 1 < attempts && delayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
     }
-    const f = opts.filePath.replace(/'/g, "''");
-    await connection.run(`ATTACH '${f}' AS ${alias} (READ_ONLY)`);
   }
+  if (!opts.filePath) {
+    const detail = lastErr instanceof Error ? lastErr.message : String(lastErr);
+    throw new Error(`quack attach failed: ${detail}`);
+  }
+  const f = opts.filePath.replace(/'/g, "''");
+  await connection.run(`ATTACH '${f}' AS ${alias} (READ_ONLY)`);
 }
 
 export async function bindInstanceCatalog(
