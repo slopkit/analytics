@@ -11,6 +11,14 @@ export function quackUriWithToken(uri: string, token: string): string {
   return `${uri}${separator}token=${encodeURIComponent(token)}`;
 }
 
+export function quackHostIsLoopback(uri: string): boolean {
+  const rest = uri.replace(/^quack:\/\//, "").replace(/^quack:/, "");
+  const host = rest.startsWith("[")
+    ? (rest.match(/^(\[[^\]]+\])/)?.[1] ?? "")
+    : (rest.split(":")[0] ?? "");
+  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+}
+
 export async function openPanelDb(path: string): Promise<PanelDb> {
   const instance = await DuckDBInstance.create(path, {
     storage_compatibility_version: "v1.5.0",
@@ -41,11 +49,15 @@ export async function attachCollector(
   }
   const q = quackUriWithToken(opts.quackUri, opts.token).replace(/'/g, "''");
   const tok = opts.token.replace(/'/g, "''");
+  const ssl = quackHostIsLoopback(opts.quackUri) ? "" : ", DISABLE_SSL true";
   try {
-    await connection.run(`ATTACH '${q}' AS ${alias} (TOKEN '${tok}', READ_ONLY)`);
+    await connection.run(`ATTACH '${q}' AS ${alias} (TOKEN '${tok}', READ_ONLY${ssl})`);
     return;
-  } catch {
-    if (!opts.filePath) throw new Error("quack attach failed");
+  } catch (err) {
+    if (!opts.filePath) {
+      const detail = err instanceof Error ? err.message : String(err);
+      throw new Error(`quack attach failed: ${detail}`);
+    }
     const f = opts.filePath.replace(/'/g, "''");
     await connection.run(`ATTACH '${f}' AS ${alias} (READ_ONLY)`);
   }
