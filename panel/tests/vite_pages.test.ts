@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { hoistImports } from "../src/hoist_imports";
 import { startVite } from "../src/vite";
 
 describe("vite virtual pages", () => {
@@ -15,9 +16,12 @@ describe("vite virtual pages", () => {
       const pages = await vite.transformRequest("virtual:pages");
       expect(pages?.code).toContain('import("/@id/virtual:page/events.mdx")');
       expect(pages?.code).not.toContain("/@fs/");
-      const mdx = await vite.transformRequest("virtual:page/events.mdx");
-      expect(mdx?.code).toMatch(/export default/);
-      expect(mdx?.code).not.toContain("/@fs/");
+      const mdx = hoistImports((await vite.transformRequest("virtual:page/events.mdx"))?.code ?? "");
+      expect(mdx).toMatch(/export default/);
+      expect(mdx).not.toContain("/@fs/");
+      expect(mdx).not.toContain("jsxDEV");
+      expect(mdx).toMatch(/^import /);
+      expect(mdx).toMatch(/jsx-runtime/);
     } finally {
       await vite.close();
     }
