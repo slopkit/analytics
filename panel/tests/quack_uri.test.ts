@@ -30,7 +30,25 @@ describe("quackUriWithToken", () => {
 
     expect(statements).toEqual([
       "LOAD quack",
-      "ATTACH 'quack:collector?token=tok_roast' AS _src (TOKEN 'tok_roast', READ_ONLY)",
+      "ATTACH 'quack:collector?token=tok_roast' AS _src (TOKEN 'tok_roast', READ_ONLY, DISABLE_SSL true)",
     ]);
+  });
+
+  test("does not disable SSL for a loopback Quack host", async () => {
+    const statements: string[] = [];
+    const connection = {
+      async run(sql: string) {
+        statements.push(sql);
+      },
+    } as unknown as DuckDBConnection;
+
+    await attachCollector(connection, {
+      quackUri: "quack:127.0.0.1:9494",
+      token: "tok_root",
+    });
+
+    expect(statements.at(-1)).toBe(
+      "ATTACH 'quack:127.0.0.1:9494?token=tok_root' AS _src (TOKEN 'tok_root', READ_ONLY)",
+    );
   });
 });
