@@ -11,6 +11,8 @@
       collector = {
         dockerfile = "deploy/collector.Dockerfile";
         port = 80;
+        extraPorts = [ 9494 ];
+        deploy.strategy = "recreate";
         prefix = [ "/v1" ];
         healthPath = "/health";
         storage.enable = true;
@@ -18,8 +20,8 @@
           COLLECTOR_HTTP_HOST = "0.0.0.0";
           COLLECTOR_HTTP_PORT = "80";
           COLLECTOR_DUCKDB_PATH = "/data/collector.duckdb";
-          COLLECTOR_QUACK_URI = "quack:127.0.0.1";
-          COLLECTOR_QUACK_PROXY = "1";
+          COLLECTOR_QUACK_URI = "quack:0.0.0.0:9494";
+          COLLECTOR_QUACK_PROXY = "0";
           COLLECTOR_PANEL_NOTIFY_URLS = "root:http://panel/internal/notify";
         };
       };
@@ -35,7 +37,7 @@
           PANEL_REPO = "/data/panel";
           PANEL_DUCKDB_PATH = "/data/panel.duckdb";
           PANEL_CACHE_DIR = "/data/cache";
-          PANEL_QUACK_URI = "quack:collector:80";
+          PANEL_QUACK_URI = "quack:collector:9494";
           PANEL_COLLECTOR_URL = "http://collector";
           PANEL_INSTANCE = "root";
           PANEL_QUACK_TOKEN = "tok_root";

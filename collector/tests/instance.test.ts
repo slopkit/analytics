@@ -72,4 +72,12 @@ describe("loadConfig instance maps", () => {
       }),
     ).toThrow("served Quack token must be present");
   });
+  test("ignores leftover COLLECTOR_QUACK_TOKEN when the token map is set", () => {
+    const cfg = loadConfig({
+      COLLECTOR_INSTANCE: "root",
+      COLLECTOR_QUACK_TOKENS: "root:tok_root",
+      COLLECTOR_QUACK_TOKEN: "panel-token",
+    });
+    expect(cfg.servedQuackToken).toBe("tok_root");
+  });
 });

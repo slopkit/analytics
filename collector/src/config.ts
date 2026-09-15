@@ -49,11 +49,8 @@ export function loadConfig(
   if (quackTokens.size === 0) {
     quackTokens.set(defaultInstance, env.COLLECTOR_QUACK_TOKEN ?? "panel-token");
   }
-  const servedQuackToken =
-    env.COLLECTOR_QUACK_TOKEN ??
-    quackTokens.get(defaultInstance) ??
-    "panel-token";
-  if (![...quackTokens.values()].includes(servedQuackToken)) {
+  const servedQuackToken = quackTokens.get(defaultInstance);
+  if (!servedQuackToken) {
     throw new Error("served Quack token must be present in COLLECTOR_QUACK_TOKENS");
   }
   const panelNotifyUrls = parseInstanceMap(env.COLLECTOR_PANEL_NOTIFY_URLS);

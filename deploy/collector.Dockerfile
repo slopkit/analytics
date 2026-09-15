@@ -6,5 +6,5 @@ COPY panel/package.json panel/
 COPY packages/client/package.json packages/client/
 RUN bun install --frozen-lockfile
 COPY . .
-EXPOSE 80
+EXPOSE 80 9494
 CMD ["bun", "run", "collector"]
