@@ -6,16 +6,20 @@ import { createServer, type ViteDevServer } from "vite";
 const here = dirname(fileURLToPath(import.meta.url));
 const panelRoot = join(here, "..");
 
+export function viteServerOptions(env: Record<string, string | undefined> = process.env) {
+  const repo = env.PANEL_REPO ?? join(panelRoot, "../template");
+  return {
+    middlewareMode: true,
+    hmr: env.NODE_ENV !== "production",
+    fs: { allow: [panelRoot, repo] },
+  };
+}
+
 export async function startVite(): Promise<ViteDevServer> {
-  const repo = process.env.PANEL_REPO ?? join(panelRoot, "../template");
   return createServer({
     configFile: join(panelRoot, "vite.config.ts"),
     root: panelRoot,
-    server: {
-      middlewareMode: true,
-      hmr: false,
-      fs: { allow: [panelRoot, repo] },
-    },
+    server: viteServerOptions(),
     appType: "custom",
   });
 }
