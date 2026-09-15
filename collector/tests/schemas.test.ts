@@ -26,6 +26,18 @@ test("roast views filter; root views do not", async () => {
       `SELECT event FROM root.events ORDER BY event`,
     );
     expect(root.getRowObjectsJS().map((r) => r.event)).toEqual(["A", "B"]);
+    const views = await db.connection.runAndReadAll(
+      `SELECT table_name
+       FROM information_schema.views
+       WHERE table_schema = 'roast'
+       ORDER BY table_name`,
+    );
+    expect(views.getRowObjectsJS().map((r) => r.table_name)).toEqual([
+      "events",
+      "metrics",
+      "otel_logs",
+      "otel_spans",
+    ]);
   });
 });
 
@@ -36,15 +48,27 @@ test("dedup retry ensures schema after persist succeeds", async () => {
     COLLECTOR_HTTP_PORT: "0",
     COLLECTOR_DUCKDB_PATH: join(dir, "collector.duckdb"),
     COLLECTOR_INSTANCE: "roast",
+    COLLECTOR_PANEL_NOTIFY_URLS:
+      "roast:http://roast/internal/notify,root:http://root/internal/notify",
   });
   const db = await openCollectorDb(cfg.duckdbPath);
   await applyOptOut(db.connection, cfg.optOut);
   let calls = 0;
-  const http = startCollectorHttp(cfg, db, fetch, async (connection, instance) => {
-    calls++;
-    if (calls === 1) throw new Error("schema fail");
-    await ensureInstanceSchema(connection, instance);
-  });
+  const hits: string[] = [];
+  const fetchImpl = (async (url: string | URL) => {
+    hits.push(String(url));
+    return new Response(null, { status: 204 });
+  }) as unknown as typeof fetch;
+  const http = startCollectorHttp(
+    cfg,
+    db,
+    fetchImpl,
+    async (connection, instance) => {
+      calls++;
+      if (calls === 1) throw new Error("schema fail");
+      await ensureInstanceSchema(connection, instance);
+    },
+  );
   const body = {
     type: "track",
     event: "Signed Up",
@@ -68,6 +92,48 @@ test("dedup retry ensures schema after persist succeeds", async () => {
       `SELECT event FROM roast.events`,
     );
     expect(view.getRowObjectsJS()).toEqual([{ event: "Signed Up" }]);
+    expect(calls).toBe(2);
+    expect(hits.sort()).toEqual([
+      "http://roast/internal/notify",
+      "http://root/internal/notify",
+    ]);
+  } finally {
+    await http.stop();
+    await db.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("successful schema ensure is memoized per instance", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pa-col-"));
+  const cfg = loadConfig({
+    COLLECTOR_HTTP_HOST: "127.0.0.1",
+    COLLECTOR_HTTP_PORT: "0",
+    COLLECTOR_DUCKDB_PATH: join(dir, "collector.duckdb"),
+    COLLECTOR_INSTANCE: "roast",
+  });
+  const db = await openCollectorDb(cfg.duckdbPath);
+  await applyOptOut(db.connection, cfg.optOut);
+  let calls = 0;
+  const http = startCollectorHttp(cfg, db, fetch, async (connection, instance) => {
+    calls++;
+    await ensureInstanceSchema(connection, instance);
+  });
+  try {
+    for (const messageId of ["m-schema-a", "m-schema-b"]) {
+      const res = await fetch(`${http.url}/v1/track`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          type: "track",
+          event: "Signed Up",
+          userId: "u1",
+          messageId,
+        }),
+      });
+      expect(res.status).toBe(200);
+    }
+    expect(calls).toBe(1);
   } finally {
     await http.stop();
     await db.close();

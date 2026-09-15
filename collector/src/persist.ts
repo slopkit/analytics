@@ -6,7 +6,6 @@ import type { MetricRow } from "./metrics_fill";
 
 export type SpanRow = {
   message_id: string;
-  instance: string;
   trace_id: string;
   span_id: string;
   start_time: Date;
@@ -17,7 +16,6 @@ export type SpanRow = {
 
 export type LogRow = {
   message_id: string;
-  instance: string;
   time: Date;
   received_at: Date;
   payload: unknown;
@@ -25,6 +23,8 @@ export type LogRow = {
 
 type StampedEventRow = EventRow & { instance: string };
 type StampedMetricRow = MetricRow & { instance: string };
+type StampedSpanRow = SpanRow & { instance: string };
+type StampedLogRow = LogRow & { instance: string };
 
 async function seen(connection: DuckDBConnection, table: string, id: string) {
   const stmt = await connection.prepare(
@@ -174,7 +174,7 @@ export async function insertMetrics(
 
 export async function insertSpans(
   db: CollectorDb,
-  rows: SpanRow[],
+  rows: StampedSpanRow[],
 ): Promise<{ inserted: number; duplicates: number }> {
   let inserted = 0;
   let duplicates = 0;
@@ -211,7 +211,7 @@ export async function insertSpans(
 
 export async function insertLogs(
   db: CollectorDb,
-  rows: LogRow[],
+  rows: StampedLogRow[],
 ): Promise<{ inserted: number; duplicates: number }> {
   let inserted = 0;
   let duplicates = 0;

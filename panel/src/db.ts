@@ -51,19 +51,19 @@ export async function bindInstanceCatalog(
   instance: string,
   opts: { quackUri: string; token: string; filePath?: string },
 ): Promise<string> {
-  assertInstanceName(instance);
+  const normalizedInstance = assertInstanceName(instance);
   const catalog = (
     await connection.runAndReadAll("SELECT current_database() AS d")
   ).getRowObjectsJS()[0] as { d: string };
   await attachCollector(connection, opts, "_src");
-  await connection.run(`ATTACH ':memory:' AS ${instance}`);
-  await connection.run(`CREATE SCHEMA ${instance}.collector`);
+  await connection.run(`ATTACH ':memory:' AS ${normalizedInstance}`);
+  await connection.run(`CREATE SCHEMA ${normalizedInstance}.collector`);
   for (const table of ["events", "metrics", "otel_spans", "otel_logs"]) {
     await connection.run(
-      `CREATE VIEW ${instance}.collector.${table} AS SELECT * FROM _src.${instance}.${table}`,
+      `CREATE VIEW ${normalizedInstance}.collector.${table} AS SELECT * FROM _src.${normalizedInstance}.${table}`,
     );
   }
-  await connection.run(`USE ${instance}.collector`);
+  await connection.run(`USE ${normalizedInstance}.collector`);
   return catalog.d;
 }
 

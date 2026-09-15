@@ -18,7 +18,7 @@ export type CollectorConfig = {
   quackTokens: Map<string, string>;
   instanceByQuackToken: Map<string, string>;
   panelNotifyUrls: Map<string, string>;
-  quackToken: string;
+  servedQuackToken: string;
   quackUri: string;
   quackProxy: boolean;
   upstreamUrl: string;
@@ -49,6 +49,13 @@ export function loadConfig(
   if (quackTokens.size === 0) {
     quackTokens.set(defaultInstance, env.COLLECTOR_QUACK_TOKEN ?? "panel-token");
   }
+  const servedQuackToken =
+    env.COLLECTOR_QUACK_TOKEN ??
+    quackTokens.get(defaultInstance) ??
+    "panel-token";
+  if (![...quackTokens.values()].includes(servedQuackToken)) {
+    throw new Error("served Quack token must be present in COLLECTOR_QUACK_TOKENS");
+  }
   const panelNotifyUrls = parseInstanceMap(env.COLLECTOR_PANEL_NOTIFY_URLS);
   if (panelNotifyUrls.size === 0 && env.COLLECTOR_PANEL_NOTIFY_URL) {
     panelNotifyUrls.set(defaultInstance, env.COLLECTOR_PANEL_NOTIFY_URL);
@@ -64,7 +71,7 @@ export function loadConfig(
     quackTokens,
     instanceByQuackToken: invertMap(quackTokens),
     panelNotifyUrls,
-    quackToken: quackTokens.get(defaultInstance) ?? "panel-token",
+    servedQuackToken,
     quackUri: env.COLLECTOR_QUACK_URI ?? "quack:localhost",
     quackProxy: proxy === "1" || proxy === "true" || proxy === "yes",
     upstreamUrl: env.COLLECTOR_UPSTREAM_URL ?? "",

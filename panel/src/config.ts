@@ -1,4 +1,3 @@
-import { basename } from "node:path";
 import { assertInstanceName } from "./instance";
 
 export type PanelConfig = {
@@ -19,7 +18,7 @@ export type PanelConfig = {
 export function loadPanelConfig(env: Record<string, string | undefined>): PanelConfig {
   const repoRoot = env.PANEL_REPO ?? process.cwd();
   return {
-    instance: assertInstanceName(env.PANEL_INSTANCE ?? basename(repoRoot)),
+    instance: assertInstanceName(env.PANEL_INSTANCE ?? "local"),
     quackUri: env.PANEL_QUACK_URI ?? "quack:localhost",
     quackToken: env.PANEL_QUACK_TOKEN ?? env.COLLECTOR_QUACK_TOKEN ?? "panel-token",
     collectorUrl: env.PANEL_COLLECTOR_URL ?? "http://127.0.0.1:7410",

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-test("authored SQL does not use collector.events", () => {
+test("authored SQL does not use collector.events or collector.metrics", () => {
   const roots = ["template/queries", "samples/demo/queries"];
   for (const root of roots) {
     for (const file of readdirSync(root)) {
@@ -14,6 +14,6 @@ test("authored SQL does not use collector.events", () => {
   }
   const infer = readFileSync("panel/src/infer.ts", "utf8");
   const catalog = readFileSync("panel/src/catalog.ts", "utf8");
-  expect(infer).not.toMatch(/collector\.events/);
-  expect(catalog).not.toMatch(/collector\.events/);
+  expect(infer).not.toMatch(/collector\.(events|metrics)/);
+  expect(catalog).not.toMatch(/collector\.(events|metrics)/);
 });

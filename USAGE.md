@@ -12,18 +12,22 @@ From the repo root, two terminals. `bun run collector` and `bun run panel` set `
 ```bash
 export COLLECTOR_DUCKDB_PATH="$PWD/collector.duckdb"
 export COLLECTOR_HTTP_PORT=7410
-export COLLECTOR_QUACK_TOKEN=panel-token
-export COLLECTOR_PANEL_NOTIFY_URL=http://127.0.0.1:7411/internal/notify
+export COLLECTOR_INSTANCE=local
+export COLLECTOR_QUACK_TOKENS=local:panel-token
+export COLLECTOR_PANEL_NOTIFY_URLS=local:http://127.0.0.1:7411/internal/notify
 bun run collector
 ```
 
 ```bash
 export COLLECTOR_DUCKDB_PATH="$PWD/collector.duckdb"
 export PANEL_REPO="$PWD/template"
+export PANEL_INSTANCE=local
 export PANEL_HTTP_PORT=7411
 export PANEL_QUACK_TOKEN=panel-token
 bun run panel
 ```
+
+`COLLECTOR_INSTANCE` and `PANEL_INSTANCE` both default to `local`. Shared collectors configure instance maps such as `COLLECTOR_WRITE_KEYS=roast:sk_roast,root:sk_root`, `COLLECTOR_QUACK_TOKENS=roast:tok_roast,root:tok_root`, and `COLLECTOR_PANEL_NOTIFY_URLS=roast:http://roast/internal/notify,root:http://root/internal/notify`. Each panel uses the matching `PANEL_INSTANCE` and `PANEL_QUACK_TOKEN`.
 
 Collector ingest has no `GET /` (that URL is 404). The collector only accepts POST. If Quack attach fails, the panel ATTACHes `COLLECTOR_DUCKDB_PATH` read-only.
 
@@ -47,7 +51,7 @@ curl -sS -X POST http://127.0.0.1:7410/v1/metrics \
 
 A 200 body is `{"success":true}`.
 
-After ingest, refresh caches. This returns HTTP 204 with an empty body. The collector also POSTs this URL when `COLLECTOR_PANEL_NOTIFY_URL` is set and a row was inserted.
+After ingest, refresh caches. This returns HTTP 204 with an empty body. The collector also POSTs the writer instance and root URLs from `COLLECTOR_PANEL_NOTIFY_URLS` when a request resolves at least one row, including a deduplicated retry.
 
 ```bash
 curl -sS -X POST http://127.0.0.1:7411/internal/notify

@@ -2,15 +2,20 @@ export const INSTANCE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export const RESERVED_INSTANCES = new Set([
   "main",
   "cache",
+  "_src",
+  "temp",
+  "system",
+  "memory",
   "information_schema",
   "pg_catalog",
 ]);
 
 export function assertInstanceName(name: string): string {
-  if (!INSTANCE_NAME.test(name) || RESERVED_INSTANCES.has(name)) {
+  const normalized = name.toLowerCase();
+  if (!INSTANCE_NAME.test(name) || RESERVED_INSTANCES.has(normalized)) {
     throw new Error(`invalid instance ${name}`);
   }
-  return name;
+  return normalized;
 }
 
 export function parseInstanceMap(raw: string | undefined): Map<string, string> {
@@ -62,9 +67,22 @@ export function allowQuackSql(
   instance: string,
   knownInstances: string[],
 ): boolean {
-  const stripped = stripQuackSqlComments(sql);
+  const stripped = stripQuackSqlComments(sql).trim();
   if (
-    /\b(INSERT|UPDATE|DELETE|MERGE|COPY|CREATE|DROP|ALTER|CALL|ATTACH|DETACH|PRAGMA|INSTALL|LOAD)\b/i.test(
+    !/^(SELECT|FROM|WITH|VALUES|DESCRIBE|SUMMARIZE|EXPLAIN)\b/i.test(stripped) ||
+    stripped.includes(";")
+  ) {
+    return false;
+  }
+  if (
+    /\b(INSERT|UPDATE|DELETE|MERGE|COPY|CREATE|DROP|ALTER|CALL|ATTACH|DETACH|PRAGMA|INSTALL|LOAD|USE|SET|RESET|EXPORT|IMPORT)\b/i.test(
+      stripped,
+    )
+  ) {
+    return false;
+  }
+  if (
+    /\b(?:read_(?:blob|text|csv(?:_auto)?|json(?:_auto)?|ndjson(?:_auto)?|parquet)|(?:csv|json|parquet|delta|iceberg|sqlite|postgres)_scan|glob)\s*\(/i.test(
       stripped,
     )
   ) {

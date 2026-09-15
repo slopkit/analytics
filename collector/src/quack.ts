@@ -53,6 +53,7 @@ export async function proxyQuack(
     instance: string;
     knownInstances: string[];
     instanceByQuackToken?: Map<string, string>;
+    servedToken: string;
   },
 ): Promise<Response> {
   const tokenMap = opts?.instanceByQuackToken;
@@ -63,8 +64,26 @@ export async function proxyQuack(
   }
   const url = new URL(req.url);
   const origin = quackHttpOrigin(quackUri);
-  const dest = `${origin}${url.pathname}${url.search}`;
   const headers = new Headers(req.headers);
+  if (tokenMap && tokenMap.size > 0 && tokenInstance && opts) {
+    const authorization = req.headers.get("authorization");
+    headers.delete("authorization");
+    headers.delete("x-quack-token");
+    url.searchParams.delete("token");
+    if (/^Basic\s+/i.test(authorization ?? "")) {
+      headers.set(
+        "authorization",
+        `Basic ${Buffer.from(`${opts.servedToken}:`).toString("base64")}`,
+      );
+    } else if (/^Bearer\s+/i.test(authorization ?? "")) {
+      headers.set("authorization", `Bearer ${opts.servedToken}`);
+    } else if (new URL(req.url).searchParams.has("token")) {
+      url.searchParams.set("token", opts.servedToken);
+    } else {
+      headers.set("x-quack-token", opts.servedToken);
+    }
+  }
+  const dest = `${origin}${url.pathname}${url.search}`;
   headers.set("host", new URL(origin).host);
   const init: RequestInit & { duplex?: "half" } = {
     method: req.method,

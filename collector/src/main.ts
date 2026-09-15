@@ -14,7 +14,7 @@ if (cfg.writeKeys.size === 0) {
   await ensureInstanceSchema(db.connection, cfg.defaultInstance);
 }
 await applyOptOut(db.connection, cfg.optOut);
-await startQuack(db.connection, cfg.quackToken, cfg.quackUri);
+await startQuack(db.connection, cfg.servedQuackToken, cfg.quackUri);
 const http = startCollectorHttp(cfg, db);
 console.log(`collector listening on ${http.url}`);
 

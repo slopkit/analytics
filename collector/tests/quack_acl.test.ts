@@ -27,9 +27,36 @@ describe("allowQuackSql", () => {
     expect(allowQuackSql("SELECT * FROM main.events", "root", known)).toBe(true);
     expect(allowQuackSql("SELECT * FROM hurl.events", "root", known)).toBe(true);
   });
-  test("rejects DML even when it starts with WITH", () => {
+  test("allows only read statements", () => {
+    for (const sql of [
+      "SELECT * FROM events",
+      "FROM events",
+      "WITH x AS (SELECT 1) SELECT * FROM x",
+      "VALUES (1)",
+      "DESCRIBE events",
+      "SUMMARIZE events",
+      "EXPLAIN SELECT * FROM events",
+    ]) {
+      expect(allowQuackSql(sql, "roast", known), sql).toBe(true);
+    }
+    expect(allowQuackSql("SHOW TABLES", "roast", known)).toBe(false);
+  });
+  test("rejects session changes and multiple statements", () => {
+    expect(allowQuackSql("USE main; SELECT * FROM events", "roast", known)).toBe(false);
+    expect(allowQuackSql("SET search_path = 'main'", "roast", known)).toBe(false);
+    expect(allowQuackSql("RESET search_path", "roast", known)).toBe(false);
+    expect(allowQuackSql("SELECT * FROM events; SELECT 1", "roast", known)).toBe(false);
+  });
+  test("rejects writes and file-reading table functions", () => {
     expect(
       allowQuackSql("WITH x AS (SELECT 1) INSERT INTO events SELECT * FROM x", "roast", known),
     ).toBe(false);
+    expect(allowQuackSql("EXPORT DATABASE '/tmp/x'", "roast", known)).toBe(false);
+    expect(allowQuackSql("IMPORT DATABASE '/tmp/x'", "roast", known)).toBe(false);
+    expect(allowQuackSql("SELECT * FROM read_blob('/data/collector.duckdb')", "roast", known)).toBe(
+      false,
+    );
+    expect(allowQuackSql("SELECT * FROM read_csv_auto('/tmp/x.csv')", "roast", known)).toBe(false);
+    expect(allowQuackSql("SELECT * FROM read_parquet('/tmp/x.parquet')", "root", known)).toBe(false);
   });
 });

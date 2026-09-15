@@ -7,11 +7,10 @@ export async function ensureInstanceSchema(
   connection: DuckDBConnection,
   instance: string,
 ) {
-  assertInstanceName(instance);
-  const ident = instance; // already safe
+  const ident = assertInstanceName(instance);
   await connection.run(`CREATE SCHEMA IF NOT EXISTS ${ident}`);
   for (const table of TABLES) {
-    if (instance === "root") {
+    if (ident === "root") {
       await connection.run(
         `CREATE OR REPLACE VIEW ${ident}.${table} AS SELECT * FROM main.${table}`,
       );

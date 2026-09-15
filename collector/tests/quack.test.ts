@@ -4,6 +4,7 @@ import {
   quackHttpOrigin,
   quackServeSql,
   shouldProxyQuack,
+  tokenFromQuackRequest,
 } from "../src/quack";
 import { startCollector } from "./helpers";
 
@@ -66,6 +67,30 @@ describe("shouldProxyQuack", () => {
   });
 });
 
+describe("tokenFromQuackRequest", () => {
+  test("accepts Basic, Bearer, query, and x-quack-token credentials", () => {
+    const basic = Buffer.from("tok_basic:").toString("base64");
+    expect(
+      tokenFromQuackRequest(new Request("http://collector/query", {
+        headers: { authorization: `Basic ${basic}` },
+      })),
+    ).toBe("tok_basic");
+    expect(
+      tokenFromQuackRequest(new Request("http://collector/query", {
+        headers: { authorization: "Bearer tok_bearer" },
+      })),
+    ).toBe("tok_bearer");
+    expect(tokenFromQuackRequest(new Request("http://collector/query?token=tok_query"))).toBe(
+      "tok_query",
+    );
+    expect(
+      tokenFromQuackRequest(new Request("http://collector/query", {
+        headers: { "x-quack-token": "tok_header" },
+      })),
+    ).toBe("tok_header");
+  });
+});
+
 describe("collector quack proxy", () => {
   test("forwards non-ingest traffic to the Quack listen origin", async () => {
     const quack = Bun.serve({
@@ -110,7 +135,78 @@ describe("collector quack proxy", () => {
     }
   });
 
-  test("denies a product token from reading the main schema", async () => {
+  test("rewrites a mapped client token to the served Quack token", async () => {
+    const quack = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(req) {
+        return Response.json({
+          authorization: req.headers.get("authorization"),
+          token: new URL(req.url).searchParams.get("token"),
+          xQuackToken: req.headers.get("x-quack-token"),
+        });
+      },
+    });
+    try {
+      await startCollector(
+        {
+          COLLECTOR_INSTANCE: "root",
+          COLLECTOR_QUACK_URI: `quack:127.0.0.1:${quack.port}`,
+          COLLECTOR_QUACK_PROXY: "1",
+          COLLECTOR_QUACK_TOKENS: "roast:tok_roast,root:tok_served",
+        },
+        async ({ url }) => {
+          const res = await fetch(`${url}/attach`, {
+            headers: { "x-quack-token": "tok_roast" },
+          });
+          expect(res.status).toBe(200);
+          expect(await res.json()).toEqual({
+            authorization: null,
+            token: null,
+            xQuackToken: "tok_served",
+          });
+        },
+      );
+    } finally {
+      quack.stop();
+    }
+  });
+
+  test("accepts every documented proxy token carrier", async () => {
+    const quack = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch() {
+        return new Response("ok");
+      },
+    });
+    try {
+      await startCollector(
+        {
+          COLLECTOR_INSTANCE: "root",
+          COLLECTOR_QUACK_URI: `quack:127.0.0.1:${quack.port}`,
+          COLLECTOR_QUACK_PROXY: "1",
+          COLLECTOR_QUACK_TOKENS: "roast:tok_roast,root:tok_served",
+        },
+        async ({ url }) => {
+          const basic = Buffer.from("tok_roast:").toString("base64");
+          const requests = [
+            fetch(`${url}/attach`, { headers: { authorization: `Basic ${basic}` } }),
+            fetch(`${url}/attach`, { headers: { authorization: "Bearer tok_roast" } }),
+            fetch(`${url}/attach?token=tok_roast`),
+            fetch(`${url}/attach`, { headers: { "x-quack-token": "tok_roast" } }),
+          ];
+          for (const res of await Promise.all(requests)) {
+            expect(res.status).toBe(200);
+          }
+        },
+      );
+    } finally {
+      quack.stop();
+    }
+  });
+
+  test("denies a product token from reading main, root, or write-key-only instances", async () => {
     const quack = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
@@ -121,20 +217,24 @@ describe("collector quack proxy", () => {
     try {
       await startCollector(
         {
+          COLLECTOR_INSTANCE: "root",
           COLLECTOR_QUACK_URI: `quack:127.0.0.1:${quack.port}`,
           COLLECTOR_QUACK_PROXY: "1",
-          COLLECTOR_QUACK_TOKENS: "roast:tok_roast",
+          COLLECTOR_QUACK_TOKENS: "roast:tok_roast,root:tok_root",
+          COLLECTOR_WRITE_KEYS: "roast:sk_roast,hurl:sk_hurl",
         },
         async ({ url }) => {
-          const res = await fetch(`${url}/query`, {
-            method: "POST",
-            headers: {
-              "content-type": "text/plain",
-              "x-quack-token": "tok_roast",
-            },
-            body: "SELECT * FROM main.events",
-          });
-          expect(res.status).toBe(403);
+          for (const schema of ["main", "root", "hurl"]) {
+            const res = await fetch(`${url}/query`, {
+              method: "POST",
+              headers: {
+                "content-type": "text/plain",
+                "x-quack-token": "tok_roast",
+              },
+              body: `SELECT * FROM ${schema}.events`,
+            });
+            expect(res.status, schema).toBe(403);
+          }
         },
       );
     } finally {
@@ -145,6 +245,7 @@ describe("collector quack proxy", () => {
   test("rejects missing and unknown proxy tokens", async () => {
     await startCollector(
       {
+        COLLECTOR_INSTANCE: "roast",
         COLLECTOR_QUACK_PROXY: "1",
         COLLECTOR_QUACK_TOKENS: "roast:tok_roast",
       },
