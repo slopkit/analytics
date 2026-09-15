@@ -7,10 +7,15 @@ const here = dirname(fileURLToPath(import.meta.url));
 const panelRoot = join(here, "..");
 
 export async function startVite(): Promise<ViteDevServer> {
+  const repo = process.env.PANEL_REPO ?? join(panelRoot, "../template");
   return createServer({
     configFile: join(panelRoot, "vite.config.ts"),
     root: panelRoot,
-    server: { middlewareMode: true },
+    server: {
+      middlewareMode: true,
+      hmr: false,
+      fs: { allow: [panelRoot, repo] },
+    },
     appType: "custom",
   });
 }
