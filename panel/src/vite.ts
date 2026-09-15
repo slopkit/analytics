@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer, type ViteDevServer } from "vite";
-import { hoistImports } from "./hoist_imports";
+import { hoistImports, shouldHoistModule } from "./hoist_imports";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const panelRoot = join(here, "..");
@@ -49,7 +49,8 @@ export async function viteAsset(vite: ViteDevServer, url: string): Promise<Respo
   try {
     const result = await vite.transformRequest(id);
     if (!result) return null;
-    return new Response(hoistImports(result.code), {
+    const body = shouldHoistModule(id) ? hoistImports(result.code) : result.code;
+    return new Response(body, {
       headers: { "content-type": "text/javascript; charset=utf-8" },
     });
   } catch (err) {
