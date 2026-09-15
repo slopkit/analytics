@@ -6,6 +6,11 @@ export type PanelDb = {
   close(): Promise<void>;
 };
 
+export function quackUriWithToken(uri: string, token: string): string {
+  const separator = uri.includes("?") ? "&" : "?";
+  return `${uri}${separator}token=${encodeURIComponent(token)}`;
+}
+
 export async function openPanelDb(path: string): Promise<PanelDb> {
   const instance = await DuckDBInstance.create(path, {
     storage_compatibility_version: "v1.5.0",
@@ -34,7 +39,7 @@ export async function attachCollector(
       /* file attach fallback below */
     }
   }
-  const q = opts.quackUri.replace(/'/g, "''");
+  const q = quackUriWithToken(opts.quackUri, opts.token).replace(/'/g, "''");
   const tok = opts.token.replace(/'/g, "''");
   try {
     await connection.run(`ATTACH '${q}' AS ${alias} (TOKEN '${tok}', READ_ONLY)`);
