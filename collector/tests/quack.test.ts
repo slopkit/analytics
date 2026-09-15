@@ -206,6 +206,50 @@ describe("collector quack proxy", () => {
     }
   });
 
+  test("forwards a tokenless binary frame with the served token", async () => {
+    const quack = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(req) {
+        return Response.json({
+          token: new URL(req.url).searchParams.get("token"),
+          type: req.headers.get("content-type"),
+        });
+      },
+    });
+    try {
+      await startCollector(
+        {
+          COLLECTOR_INSTANCE: "roast",
+          COLLECTOR_QUACK_URI: `quack:127.0.0.1:${quack.port}`,
+          COLLECTOR_QUACK_PROXY: "1",
+          COLLECTOR_QUACK_TOKENS: "roast:tok_served",
+        },
+        async ({ url }) => {
+          const binary = await fetch(`${url}/quack`, {
+            method: "POST",
+            headers: { "content-type": "application/octet-stream" },
+            body: new Uint8Array([0, 255, 1]),
+          });
+          expect(binary.status).toBe(200);
+          expect(await binary.json()).toEqual({
+            token: "tok_served",
+            type: "application/octet-stream",
+          });
+
+          const text = await fetch(`${url}/query`, {
+            method: "POST",
+            headers: { "content-type": "text/plain" },
+            body: "SELECT 1",
+          });
+          expect(text.status).toBe(401);
+        },
+      );
+    } finally {
+      quack.stop();
+    }
+  });
+
   test("denies a product token from reading main, root, or write-key-only instances", async () => {
     const quack = Bun.serve({
       hostname: "127.0.0.1",

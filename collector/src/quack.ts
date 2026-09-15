@@ -59,14 +59,13 @@ export async function proxyQuack(
   const tokenMap = opts?.instanceByQuackToken;
   const token = tokenFromQuackRequest(req);
   const tokenInstance = tokenMap?.get(token ?? "");
-  if (tokenMap && tokenMap.size > 0 && !tokenInstance) {
-    return new Response("unauthorized", { status: 401 });
-  }
   const url = new URL(req.url);
   const origin = quackHttpOrigin(quackUri);
   const headers = new Headers(req.headers);
-  if (tokenMap && tokenMap.size > 0 && tokenInstance && opts) {
+  const rewriteMappedToken = () => {
+    if (!opts) return;
     const authorization = req.headers.get("authorization");
+    const queryToken = url.searchParams.has("token");
     headers.delete("authorization");
     headers.delete("x-quack-token");
     url.searchParams.delete("token");
@@ -77,20 +76,17 @@ export async function proxyQuack(
       );
     } else if (/^Bearer\s+/i.test(authorization ?? "")) {
       headers.set("authorization", `Bearer ${opts.servedToken}`);
-    } else if (new URL(req.url).searchParams.has("token")) {
+    } else if (queryToken) {
       url.searchParams.set("token", opts.servedToken);
     } else {
       headers.set("x-quack-token", opts.servedToken);
     }
-  }
-  const dest = `${origin}${url.pathname}${url.search}`;
-  headers.set("host", new URL(origin).host);
-  const init: RequestInit & { duplex?: "half" } = {
-    method: req.method,
-    headers,
   };
+
+  let body: ArrayBuffer | undefined;
+  let looksLikeTextSql = false;
   if (req.method !== "GET" && req.method !== "HEAD") {
-    const body = await req.arrayBuffer();
+    body = await req.arrayBuffer();
     const contentType = req.headers.get("content-type")?.toLowerCase() ?? "";
     const isBinary = contentType.includes("application/duckdb") ||
       contentType.includes("application/octet-stream");
@@ -104,16 +100,48 @@ export async function proxyQuack(
       if (text) {
         const sql = stripQuackSqlComments(text);
         const trimmed = sql.trim();
-        if (
-          (trimmed.startsWith("(") || /^[A-Za-z]/.test(trimmed)) &&
-          opts && !allowQuackSql(sql, tokenInstance ?? opts.instance, opts.knownInstances)
-        ) {
-          return new Response("forbidden", { status: 403 });
+        looksLikeTextSql = trimmed.startsWith("(") || /^[A-Za-z]/.test(trimmed);
+        if (looksLikeTextSql) {
+          if (tokenMap && tokenMap.size > 0 && !tokenInstance) {
+            return new Response("unauthorized", { status: 401 });
+          }
+          if (
+            opts &&
+            !allowQuackSql(sql, tokenInstance ?? opts.instance, opts.knownInstances)
+          ) {
+            return new Response("forbidden", { status: 403 });
+          }
         }
-      } else if (tokenMap && !tokenInstance) {
-        return new Response("unauthorized", { status: 401 });
       }
     }
+    if (
+      !looksLikeTextSql &&
+      token !== null &&
+      tokenMap &&
+      tokenMap.size > 0 &&
+      !tokenInstance
+    ) {
+      return new Response("unauthorized", { status: 401 });
+    }
+  } else if (tokenMap && tokenMap.size > 0 && !tokenInstance) {
+    return new Response("unauthorized", { status: 401 });
+  }
+
+  if (tokenInstance) {
+    rewriteMappedToken();
+  } else if (body && !looksLikeTextSql && opts) {
+    headers.delete("authorization");
+    headers.delete("x-quack-token");
+    url.searchParams.set("token", opts.servedToken);
+  }
+
+  const dest = `${origin}${url.pathname}${url.search}`;
+  headers.set("host", new URL(origin).host);
+  const init: RequestInit & { duplex?: "half" } = {
+    method: req.method,
+    headers,
+  };
+  if (body) {
     init.body = body;
     init.duplex = "half";
   }

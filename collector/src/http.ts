@@ -6,7 +6,7 @@ import { parseOtlpLogs, parseOtlpMetrics, parseOtlpTraces } from "./otel";
 import { insertEvents, insertLogs, insertMetrics, insertSpans } from "./persist";
 import { parseThinMetrics } from "./metrics_fill";
 import { resolveInstance } from "./instance";
-import { proxyQuack, shouldProxyQuack, tokenFromQuackRequest } from "./quack";
+import { proxyQuack, shouldProxyQuack } from "./quack";
 import { ensureInstanceSchema } from "./schemas";
 import { parseEvent, validateBodySize } from "./validate";
 
@@ -62,13 +62,8 @@ export function startCollectorHttp(
         return new Response("ok");
       }
       if (shouldProxyQuack(url.pathname, cfg.quackProxy)) {
-        const token = tokenFromQuackRequest(req);
-        const instance = cfg.instanceByQuackToken.get(token ?? "");
-        if (cfg.instanceByQuackToken.size > 0 && !instance) {
-          return new Response("unauthorized", { status: 401 });
-        }
         return proxyQuack(req, cfg.quackUri, {
-          instance: instance ?? cfg.defaultInstance,
+          instance: cfg.defaultInstance,
           knownInstances,
           instanceByQuackToken: cfg.instanceByQuackToken,
           servedToken: cfg.servedQuackToken,
