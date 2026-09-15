@@ -33,7 +33,7 @@
         healthPath = "/health";
         storage.enable = true;
         env = {
-          NODE_ENV = "production";
+          PANEL_VITE_HMR = "0";
           PANEL_HTTP_HOST = "0.0.0.0";
           PANEL_HTTP_PORT = "80";
           PANEL_REPO = "/data/panel";

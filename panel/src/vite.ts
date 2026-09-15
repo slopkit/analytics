@@ -10,7 +10,7 @@ export function viteServerOptions(env: Record<string, string | undefined> = proc
   const repo = env.PANEL_REPO ?? join(panelRoot, "../template");
   return {
     middlewareMode: true,
-    hmr: env.NODE_ENV !== "production",
+    hmr: !["0", "false", "no"].includes((env.PANEL_VITE_HMR ?? "").toLowerCase()),
     fs: { allow: [panelRoot, repo] },
   };
 }
