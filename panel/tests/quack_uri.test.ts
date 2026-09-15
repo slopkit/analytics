@@ -34,6 +34,26 @@ describe("quackUriWithToken", () => {
     ]);
   });
 
+  test("retries a remote attach while the collector is down", async () => {
+    let attempts = 0;
+    const connection = {
+      async run(sql: string) {
+        if (sql.startsWith("LOAD") || sql.startsWith("INSTALL")) return;
+        attempts += 1;
+        if (attempts < 3) throw new Error("Could not connect to server");
+      },
+    } as unknown as DuckDBConnection;
+
+    await attachCollector(connection, {
+      quackUri: "quack:collector",
+      token: "tok_root",
+      attachAttempts: 5,
+      attachDelayMs: 0,
+    });
+
+    expect(attempts).toBe(3);
+  });
+
   test("does not disable SSL for a loopback Quack host", async () => {
     const statements: string[] = [];
     const connection = {
