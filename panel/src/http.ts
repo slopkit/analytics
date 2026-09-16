@@ -5,6 +5,7 @@ import type { PanelConfig } from "./config";
 import { applyHouseMacros, type PanelDb } from "./db";
 import { inferEvents, inferMetrics, promoteEvent, promoteMetric } from "./infer";
 import { discoverQueries } from "./queries";
+import { distResponse } from "./ui_dist";
 import { viteAsset, vitePage } from "./vite";
 
 export type PanelState = {
@@ -41,9 +42,11 @@ function jsonSafe(value: unknown): unknown {
   );
 }
 
+export type PanelUi = { vite: ViteDevServer } | { dist: string };
+
 export function startPanelHttp(
   state: PanelState,
-  vite: ViteDevServer,
+  ui: PanelUi,
 ): { url: string; stop(): void } {
   const server = Bun.serve({
     hostname: state.cfg.httpHost,
@@ -100,15 +103,18 @@ export function startPanelHttp(
         );
         return Response.json(jsonSafe(reader.getRowObjectsJS()));
       }
+      if ("dist" in ui) {
+        return distResponse(ui.dist, url.pathname);
+      }
       if (
         url.pathname === "/" ||
         url.pathname === "/infer" ||
         url.pathname === "/events" ||
         url.pathname === "/metrics"
       ) {
-        return vitePage(vite, url.pathname);
+        return vitePage(ui.vite, url.pathname);
       }
-      const asset = await viteAsset(vite, url.pathname + url.search);
+      const asset = await viteAsset(ui.vite, url.pathname + url.search);
       if (asset) return asset;
       return new Response("not found", { status: 404 });
     },

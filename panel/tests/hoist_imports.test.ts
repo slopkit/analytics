@@ -13,7 +13,7 @@ describe("hoistImports", () => {
   });
 
   test("leaves dynamic import() in place", () => {
-    const code = 'export const pages = {\n  "/events": () => import("/@id/virtual:page/events.mdx.js")\n};\n';
+    const code = 'export const pages = {\n  "/events": () => import("/assets/events.js")\n};\n';
     expect(hoistImports(code)).toBe(code);
   });
 

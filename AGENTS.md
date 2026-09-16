@@ -4,7 +4,7 @@
 - Keep OpenTelemetry for metrics, traces, and logs beside the Segment-like event API.
 - Keep the collector and the panel as separate processes and deploy them as separate services.
 - Local-first: a collector on the user's machine writes local DuckDB, local dashboards must work, and an optional uplink pushes to a global collector.
-- Build the panel as Bun + Vite + MDX + DuckDB + ECharts. Pages are MDX file routes; charts are MDX components, not raw HTML. ATTACH the collector over Quack. Materialize named queries with CTAS and parquet. No Evidence.
+- Build the panel as Bun + Vite + MDX + DuckDB + ECharts. Pages are MDX file routes; charts are MDX components, not raw HTML. ATTACH the collector over Quack. Materialize named queries with CTAS and parquet. No Evidence. Disable HMR only in production; keep it in development.
 - Offline must remain possible (vendor Quack and Wasm assets) but is not an air-gap requirement.
 - Relay is a table-agnostic outbox (`path` + `body` + `message_id`). DuckDB `AFTER INSERT` triggers fill it. Opt-out skips the loop; local recording stays on.
 - The system is product-agnostic: no first-class instrument names, labels, or pages for a specific app. Callers name events and metrics. Catalog is one DuckDB `STRUCT` file per event or metric (`catalog/events/<name>.struct`, `catalog/metrics/<name>.struct`); the filename stem is the name (path-illegal characters percent-encoded). Folder selects the column (`events.properties` vs `metrics.attributes`); the STRUCT body does not repeat the column name. Keep those Segment and OTLP wire names; do not invent a third bag. Product pages live in the instance panel repo.

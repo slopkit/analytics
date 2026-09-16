@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { pageRoutes } from "../src/page_routes";
 
 describe("pageRoutes", () => {
-  test("imports MDX pages as virtual JS modules, not @fs paths", async () => {
+  test("imports MDX pages as virtual modules Vite can bundle", async () => {
     const repo = mkdtempSync(join(tmpdir(), "panel-pages-"));
     mkdirSync(join(repo, "pages"));
     writeFileSync(join(repo, "pages", "events.mdx"), "## Events\n");
@@ -18,6 +18,7 @@ describe("pageRoutes", () => {
     expect(code).toContain('"/events": () => import("virtual:page/events.mdx.js")');
     expect(code).toContain('"/": () => import("virtual:page/infer.mdx.js")');
     expect(code).not.toContain("/@fs/");
+    expect(code).not.toContain("/pages/");
     expect(code).not.toContain(repo);
     expect(plugin.load("virtual:page/events.mdx.js")).toBe("## Events\n");
     const compiled = await plugin.transform("## Events\n", "virtual:page/events.mdx.js");

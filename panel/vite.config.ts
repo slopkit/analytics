@@ -19,6 +19,11 @@ export default defineConfig(() => {
       hoistPageImports(),
     ],
     appType: "custom",
+    build: {
+      outDir: "dist",
+      emptyOutDir: true,
+      sourcemap: false,
+    },
     resolve: {
       dedupe: ["react", "react-dom", "react/jsx-runtime"],
     },
