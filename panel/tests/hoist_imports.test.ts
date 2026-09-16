@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { hoistImports, shouldHoistModule } from "../src/hoist_imports";
+import { hoistImports, shouldHoist } from "../src/hoist_imports";
 
 describe("hoistImports", () => {
   test("moves static imports ahead of const bindings", () => {
@@ -13,7 +13,7 @@ describe("hoistImports", () => {
   });
 
   test("leaves dynamic import() in place", () => {
-    const code = 'export const pages = {\n  "/events": () => import("/@id/virtual:page/events.mdx")\n};\n';
+    const code = 'export const pages = {\n  "/events": () => import("/@id/virtual:page/events.mdx.js")\n};\n';
     expect(hoistImports(code)).toBe(code);
   });
 
@@ -32,10 +32,12 @@ describe("hoistImports", () => {
     expect(hoistImports(code)).toBe(code);
   });
 
-  test("hoists only virtual page modules", () => {
-    expect(shouldHoistModule("virtual:page/events.mdx")).toBe(true);
-    expect(shouldHoistModule("/@id/virtual:page/events.mdx")).toBe(true);
-    expect(shouldHoistModule("/@vite/client")).toBe(false);
-    expect(shouldHoistModule("/src/ui/App.tsx")).toBe(false);
+  test("hoists Vite CJS interop, not the Vite client", () => {
+    expect(
+      shouldHoist(
+        'const useState = __vite__cjsImport1_react["useState"];import __vite__cjsImport1_react from "/react.js";',
+      ),
+    ).toBe(true);
+    expect(shouldHoist('import "/@vite/env";\n// import specifiers by the plugin.\n')).toBe(false);
   });
 });

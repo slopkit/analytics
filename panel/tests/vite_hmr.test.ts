@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { viteServerOptions } from "../src/vite";
+import { startVite, vitePage, viteServerOptions } from "../src/vite";
 
 describe("vite HMR", () => {
   test("stays on by default, including NODE_ENV=production", () => {
@@ -11,4 +11,17 @@ describe("vite HMR", () => {
     expect(viteServerOptions({ PANEL_VITE_HMR: "0" }).hmr).toBe(false);
     expect(viteServerOptions({ PANEL_VITE_HMR: "false" }).hmr).toBe(false);
   });
+
+  test("omits the Vite client script when HMR is off", async () => {
+    process.env.PANEL_VITE_HMR = "0";
+    const vite = await startVite();
+    try {
+      const html = await (await vitePage(vite, "/events")).text();
+      expect(html).not.toContain("/@vite/client");
+      expect(html).toContain("/src/ui/main.tsx");
+    } finally {
+      await vite.close();
+      delete process.env.PANEL_VITE_HMR;
+    }
+  }, 20_000);
 });

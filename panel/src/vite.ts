@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer, type ViteDevServer } from "vite";
-import { hoistImports, shouldHoistModule } from "./hoist_imports";
+import { hoistImports, shouldHoist } from "./hoist_imports";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const panelRoot = join(here, "..");
@@ -27,8 +27,20 @@ export async function startVite(): Promise<ViteDevServer> {
 
 export async function vitePage(vite: ViteDevServer, url: string): Promise<Response> {
   const raw = readFileSync(join(panelRoot, "index.html"), "utf8");
-  const html = await vite.transformIndexHtml(url, raw);
+  let html = await vite.transformIndexHtml(url, raw);
+  if (!viteServerOptions().hmr) {
+    html = html.replace(/<script type="module" src="\/@vite\/client"><\/script>\s*/g, "");
+  }
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
+}
+
+function viteModuleId(url: string): string {
+  const id = url.startsWith("/@id/") ? url.slice("/@id/".length) : url;
+  const pathOnly = id.split("?")[0] ?? id;
+  if (pathOnly.startsWith("virtual:page/") && pathOnly.endsWith(".mdx.js")) {
+    return pathOnly.slice(0, -3);
+  }
+  return id;
 }
 
 function mimeFor(path: string): string {
@@ -45,13 +57,16 @@ export async function viteAsset(vite: ViteDevServer, url: string): Promise<Respo
       return new Response(readFileSync(file), { headers: { "content-type": mimeFor(file) } });
     }
   }
-  const id = url.startsWith("/@id/") ? url.slice("/@id/".length) : url;
+  const id = viteModuleId(url);
   try {
     const result = await vite.transformRequest(id);
     if (!result) return null;
-    const body = shouldHoistModule(id) ? hoistImports(result.code) : result.code;
+    const body = shouldHoist(result.code) ? hoistImports(result.code) : result.code;
     return new Response(body, {
-      headers: { "content-type": "text/javascript; charset=utf-8" },
+      headers: {
+        "content-type": "text/javascript; charset=utf-8",
+        "x-content-type-options": "nosniff",
+      },
     });
   } catch (err) {
     const message = err instanceof Error ? err.stack ?? err.message : String(err);

@@ -14,9 +14,10 @@ describe("vite virtual pages", () => {
     const vite = await startVite();
     try {
       const pages = await vite.transformRequest("virtual:pages");
-      expect(pages?.code).toContain('import("/@id/virtual:page/events.mdx")');
+      expect(pages?.code).toContain('import("/@id/virtual:page/events.mdx.js")');
       expect(pages?.code).not.toContain("/@fs/");
-      const mdx = hoistImports((await vite.transformRequest("virtual:page/events.mdx"))?.code ?? "");
+      expect(pages?.code).not.toMatch(/virtual:page\/events\.mdx"/);
+      const mdx = hoistImports((await vite.transformRequest("virtual:page/events.mdx.js"))?.code ?? "");
       expect(mdx).toMatch(/export default/);
       expect(mdx).not.toContain("/@fs/");
       expect(mdx).not.toContain("jsxDEV");

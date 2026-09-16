@@ -11,16 +11,16 @@ export function hoistImports(code: string): string {
   return `${imports.join("\n")}\n${rest.replace(/^\s*\n+/, "").replace(/\n{2,}/g, "\n")}`;
 }
 
-export function shouldHoistModule(id: string): boolean {
-  return id.includes("virtual:page/") || id.endsWith(".mdx");
+export function shouldHoist(code: string): boolean {
+  return code.includes("__vite__cjsImport");
 }
 
 export function hoistPageImports() {
   return {
     name: "hoist-page-imports",
     enforce: "post" as const,
-    transform(code: string, id: string) {
-      if (!shouldHoistModule(id)) return;
+    transform(code: string) {
+      if (!shouldHoist(code)) return;
       return { code: hoistImports(code), map: null };
     },
   };

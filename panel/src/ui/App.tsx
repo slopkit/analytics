@@ -35,7 +35,10 @@ export function App() {
     setError(null);
     void load()
       .then((mod) => setPage(() => mod.default))
-      .catch((err: Error) => setError(err.message));
+      .catch((err: Error) => {
+        const cause = err.cause instanceof Error ? err.cause.message : "";
+        setError([err.message, cause].filter(Boolean).join(" — "));
+      });
   }, [path]);
 
   const go = (href: string) => (e: React.MouseEvent) => {
