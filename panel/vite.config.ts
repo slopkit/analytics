@@ -9,6 +9,19 @@ import { pageRoutes } from "./src/page_routes.ts";
 export default defineConfig(() => {
   const repo = process.env.PANEL_REPO ?? join(process.cwd(), "../template");
   return {
+    appType: "custom",
+    build: {
+      outDir: "dist",
+      emptyOutDir: true,
+      sourcemap: false,
+      rollupOptions: {
+        output: {
+          chunkFileNames: "assets/[hash].js",
+          entryFileNames: "assets/[hash].js",
+          assetFileNames: "assets/[hash][extname]",
+        },
+      },
+    },
     plugins: [
       {
         enforce: "pre",
@@ -17,13 +30,13 @@ export default defineConfig(() => {
       react(),
       pageRoutes(repo),
       hoistPageImports(),
+      {
+        name: "same-origin-modules",
+        transformIndexHtml(html: string) {
+          return html.replaceAll(" crossorigin", "");
+        },
+      },
     ],
-    appType: "custom",
-    build: {
-      outDir: "dist",
-      emptyOutDir: true,
-      sourcemap: false,
-    },
     resolve: {
       dedupe: ["react", "react-dom", "react/jsx-runtime"],
     },

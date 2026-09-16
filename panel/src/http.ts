@@ -45,17 +45,38 @@ function jsonSafe(value: unknown): unknown {
 export type PanelUi = { vite: ViteDevServer } | { dist: string };
 
 export function startPanelHttp(
-  state: PanelState,
-  ui: PanelUi,
+  bind: Pick<PanelConfig, "httpHost" | "httpPort">,
+  boot: Promise<{ state: PanelState; ui: PanelUi }>,
 ): { url: string; stop(): void } {
+  let ready: { state: PanelState; ui: PanelUi } | undefined;
+  let error: Error | undefined;
+  void boot.then((value) => {
+    ready = value;
+  }).catch((err) => {
+    error = err instanceof Error ? err : new Error(String(err));
+  });
   const server = Bun.serve({
-    hostname: state.cfg.httpHost,
-    port: state.cfg.httpPort,
+    hostname: bind.httpHost,
+    port: bind.httpPort,
     async fetch(req) {
       const url = new URL(req.url);
       if (req.method === "GET" && url.pathname === "/health") {
         return new Response("ok");
       }
+      if (error) return new Response(error.message, { status: 500 });
+      if (!ready) return new Response("starting", { status: 503 });
+      return panelFetch(ready.state, ready.ui, req, url);
+    },
+  });
+  return {
+    url: `http://${bind.httpHost}:${server.port}`,
+    stop() {
+      server.stop();
+    },
+  };
+}
+
+async function panelFetch(state: PanelState, ui: PanelUi, req: Request, url: URL): Promise<Response> {
       if (url.pathname.startsWith("/v1/")) {
         const dest = `${state.cfg.collectorUrl}${url.pathname}${url.search}`;
         return fetch(dest, {
@@ -117,14 +138,6 @@ export function startPanelHttp(
       const asset = await viteAsset(ui.vite, url.pathname + url.search);
       if (asset) return asset;
       return new Response("not found", { status: 404 });
-    },
-  });
-  return {
-    url: `http://${state.cfg.httpHost}:${server.port}`,
-    stop() {
-      server.stop();
-    },
-  };
 }
 
 export { refresh };
