@@ -1,3 +1,4 @@
+import { existsSync, unlinkSync } from "node:fs";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
 import { assertInstanceName } from "./instance";
 
@@ -19,7 +20,11 @@ export function quackHostIsLoopback(uri: string): boolean {
   return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
 }
 
-export async function openPanelDb(path: string): Promise<PanelDb> {
+export function isStaleDuckdbLock(message: string): boolean {
+  return message.includes("Conflicting lock is held in PID 0");
+}
+
+async function createPanelDb(path: string): Promise<PanelDb> {
   const instance = await DuckDBInstance.create(path, {
     storage_compatibility_version: "v1.5.0",
   });
@@ -31,6 +36,23 @@ export async function openPanelDb(path: string): Promise<PanelDb> {
       connection.closeSync();
     },
   };
+}
+
+function removePanelDbFiles(path: string) {
+  for (const file of [path, `${path}.wal`]) {
+    if (existsSync(file)) unlinkSync(file);
+  }
+}
+
+export async function openPanelDb(path: string): Promise<PanelDb> {
+  try {
+    return await createPanelDb(path);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (!isStaleDuckdbLock(message)) throw err;
+    removePanelDbFiles(path);
+    return await createPanelDb(path);
+  }
 }
 
 export async function attachCollector(
