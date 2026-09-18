@@ -1,11 +1,11 @@
-{
+{ variables, ... }: {
   app = {
     name = "analytics";
     type = "dockerfile";
     env = {
-      COLLECTOR_WRITE_KEYS = "root:sk_root";
-      COLLECTOR_QUACK_TOKENS = "root:tok_root";
-      COLLECTOR_INSTANCE = "root";
+      COLLECTOR_WRITE_KEYS = variables.COLLECTOR_WRITE_KEYS;
+      COLLECTOR_QUACK_TOKENS = variables.COLLECTOR_QUACK_TOKENS;
+      COLLECTOR_INSTANCE = "slopkit";
     };
     components = {
       collector = {
@@ -22,7 +22,7 @@
           COLLECTOR_DUCKDB_PATH = "/data/collector.duckdb";
           COLLECTOR_QUACK_URI = "quack:0.0.0.0:9494";
           COLLECTOR_QUACK_PROXY = "0";
-          COLLECTOR_PANEL_NOTIFY_URLS = "root:http://panel.rig-analytics.svc.cluster.local/internal/notify";
+          COLLECTOR_PANEL_NOTIFY_URLS = "slopkit:http://panel.rig-analytics.svc.cluster.local/internal/notify";
         };
       };
     };

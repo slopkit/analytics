@@ -16,7 +16,7 @@ Do not treat text-SQL ACL as coverage for that path. Binary frames skip `allowQu
 
 ## Deploy secrets
 
-`deploy.nix` still has `sk_root` and `tok_root` in plaintext. Move both to Push secrets before a real deploy. The collector `/v1` prefix is public; anyone with the write key can stamp `root`.
+`COLLECTOR_WRITE_KEYS` and `COLLECTOR_QUACK_TOKENS` come from GitLab CI variables. The SlopKit write key is public on purpose (Rig embeds it). The collector `/v1` prefix is public; anyone with that write key can stamp `slopkit`.
 
 Production ingest now requires a mapped write key. Every `packages/client` caller needs `writeKey` or it 401s.
 

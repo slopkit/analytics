@@ -29,9 +29,9 @@ bun run panel
 Both instance variables default to `local`, so the two explicit assignments above may be omitted. A shared collector uses comma-separated maps:
 
 ```bash
-export COLLECTOR_WRITE_KEYS=roast:sk_roast,hurl:sk_hurl,root:sk_root
-export COLLECTOR_QUACK_TOKENS=roast:tok_roast,hurl:tok_hurl,root:tok_root
-export COLLECTOR_PANEL_NOTIFY_URLS=roast:http://roast/internal/notify,hurl:http://hurl/internal/notify,root:http://root/internal/notify
+export COLLECTOR_WRITE_KEYS=roast:sk_roast,hurl:sk_hurl,slopkit:sk_slopkit
+export COLLECTOR_QUACK_TOKENS=roast:tok_roast,hurl:tok_hurl,slopkit:tok_slopkit
+export COLLECTOR_PANEL_NOTIFY_URLS=roast:http://roast/internal/notify,hurl:http://hurl/internal/notify,slopkit:http://slopkit/internal/notify
 ```
 
 Set each panel's `PANEL_INSTANCE` and `PANEL_QUACK_TOKEN` to its matching map entry. `COLLECTOR_INSTANCE` selects the default local instance and the token served by Quack.
