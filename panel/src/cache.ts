@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
 
@@ -18,6 +18,35 @@ export function shouldFetch(
   return entry.bytes <= maxBytes && entry.rows <= maxRows;
 }
 
+export function isStreamingMaterializeError(message: string): boolean {
+  return message.includes("Multiple streaming scans") || message.includes("streaming scans + CTAS");
+}
+
+async function copySqlToParquet(connection: DuckDBConnection, sql: string, dest: string) {
+  const escaped = dest.replace(/'/g, "''");
+  try {
+    await connection.run(`COPY (${sql}) TO '${escaped}' (FORMAT parquet)`);
+    return;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (!isStreamingMaterializeError(message)) throw err;
+  }
+  const reader = await connection.runAndReadAll(sql);
+  const jsonPath = `${dest}.json`;
+  writeFileSync(
+    jsonPath,
+    JSON.stringify(reader.getRowObjectsJS(), (_k, v) => (typeof v === "bigint" ? Number(v) : v)),
+  );
+  const jsonEscaped = jsonPath.replace(/'/g, "''");
+  try {
+    await connection.run(
+      `COPY (SELECT * FROM read_json('${jsonEscaped}', auto_detect=true, format='array')) TO '${escaped}' (FORMAT parquet)`,
+    );
+  } finally {
+    unlinkSync(jsonPath);
+  }
+}
+
 export async function materialize(
   connection: DuckDBConnection,
   panelCatalog: string,
@@ -34,7 +63,7 @@ export async function materialize(
   const dest = join(cacheDir, `${name}.parquet`);
   const escaped = tmp.replace(/'/g, "''");
   const body = sql.trim().replace(/;+\s*$/, "");
-  await connection.run(`COPY (${body}) TO '${escaped}' (FORMAT parquet)`);
+  await copySqlToParquet(connection, body, tmp);
   await connection.run(
     `CREATE OR REPLACE TABLE "${panelCatalog}".cache.${name} AS SELECT * FROM read_parquet('${escaped}')`,
   );

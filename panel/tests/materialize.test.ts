@@ -2,8 +2,17 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { materialize } from "../src/cache";
+import { isStreamingMaterializeError, materialize } from "../src/cache";
 import { openPanelDb } from "../src/db";
+
+test("recognizes DuckDB streaming CTAS errors from Quack", () => {
+  expect(
+    isStreamingMaterializeError(
+      "Not implemented Error: Multiple streaming scans or streaming scans + CTAS / insert in the same query are not currently supported",
+    ),
+  ).toBe(true);
+  expect(isStreamingMaterializeError("Binder Error: referenced table")).toBe(false);
+});
 
 test("materialize copies FROM-first SQL to parquet then cache", async () => {
   const dir = await mkdtemp(join(tmpdir(), "pa-mat-"));
