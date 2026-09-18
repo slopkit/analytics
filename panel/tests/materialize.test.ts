@@ -2,8 +2,10 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { openCollectorDb } from "../../collector/src/db";
+import { ensureInstanceSchema } from "../../collector/src/schemas";
 import { isStreamingMaterializeError, materialize, materializeCollectorTables } from "../src/cache";
-import { openPanelDb } from "../src/db";
+import { bindInstanceCatalog, openPanelDb, rebindInstanceSource } from "../src/db";
 
 test("recognizes DuckDB streaming CTAS errors from Quack", () => {
   expect(
@@ -29,6 +31,40 @@ test("materialize copies FROM-first SQL to parquet then cache", async () => {
     expect(entry.path.endsWith("q.parquet")).toBe(true);
   } finally {
     await db.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("a second collector copy sees rows inserted after the first copy", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pa-mat-refresh-"));
+  const col = await openCollectorDb(join(dir, "c.duckdb"));
+  const panel = await openPanelDb(join(dir, "p.duckdb"));
+  try {
+    await col.connection.run(
+      `INSERT INTO events (message_id, type, event, user_id, timestamp, received_at, properties, traits, context, instance)
+       VALUES ('a', 'track', 'A', 'u', now(), now(), '{}'::JSON::VARIANT, '{}'::JSON::VARIANT, '{}'::JSON::VARIANT, 'roast')`,
+    );
+    await ensureInstanceSchema(col.connection, "roast");
+    const attach = {
+      quackUri: "quack:localhost",
+      token: "panel-token",
+      filePath: join(dir, "c.duckdb"),
+    };
+    const catalog = await bindInstanceCatalog(panel.connection, "roast", attach);
+    const cache = join(dir, "cache");
+    await materializeCollectorTables(panel.connection, catalog, cache, "_src.roast");
+    await col.connection.run(
+      `INSERT INTO events (message_id, type, event, user_id, timestamp, received_at, properties, traits, context, instance)
+       VALUES ('c', 'track', 'C', 'u', now(), now(), '{}'::JSON::VARIANT, '{}'::JSON::VARIANT, '{}'::JSON::VARIANT, 'roast')`,
+    );
+    await col.connection.run("CHECKPOINT");
+    await rebindInstanceSource(panel.connection, "roast", attach);
+    await materializeCollectorTables(panel.connection, catalog, cache, "_src.roast");
+    const rows = await panel.connection.runAndReadAll("SELECT event FROM events ORDER BY event");
+    expect(rows.getRowObjectsJS().map((row) => row.event)).toEqual(["A", "C"]);
+  } finally {
+    await panel.close();
+    await col.close();
     await rm(dir, { recursive: true, force: true });
   }
 });

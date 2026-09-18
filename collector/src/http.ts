@@ -111,6 +111,7 @@ export function startCollectorHttp(
       try {
         await ensureSchemaOnce(resolved.instance);
         if (resolvedRows > 0) {
+          await db.connection.run("CHECKPOINT");
           await notifyInstancePanels(
             cfg.panelNotifyUrls,
             resolved.instance,

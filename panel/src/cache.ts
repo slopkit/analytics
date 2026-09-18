@@ -49,16 +49,23 @@ async function copySqlToParquet(connection: DuckDBConnection, sql: string, dest:
 
 export const COLLECTOR_TABLES = ["events", "metrics", "otel_spans", "otel_logs"] as const;
 
+const LIVE_SOURCE = /^_src\.[A-Za-z_][A-Za-z0-9_]*$/;
+
 export async function materializeCollectorTables(
   connection: DuckDBConnection,
   panelCatalog: string,
   cacheDir: string,
+  liveFrom?: string,
 ) {
+  if (liveFrom !== undefined && !LIVE_SOURCE.test(liveFrom)) {
+    throw new Error(`invalid live source ${liveFrom}`);
+  }
   mkdirSync(cacheDir, { recursive: true });
   for (const table of COLLECTOR_TABLES) {
     const tmp = join(cacheDir, `.${table}.src.parquet.tmp`);
     const dest = join(cacheDir, `${table}.src.parquet`);
-    await copySqlToParquet(connection, `SELECT * FROM ${table}`, tmp);
+    const source = liveFrom ? `${liveFrom}.${table}` : table;
+    await copySqlToParquet(connection, `SELECT * FROM ${source}`, tmp);
     renameSync(tmp, dest);
     const escaped = dest.replace(/'/g, "''");
     await connection.run(

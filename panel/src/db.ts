@@ -121,6 +121,31 @@ export async function bindInstanceCatalog(
   return catalog.d;
 }
 
+export async function rebindInstanceSource(
+  connection: DuckDBConnection,
+  instance: string,
+  opts: { quackUri: string; token: string; filePath?: string },
+) {
+  const normalizedInstance = assertInstanceName(instance);
+  for (const table of ["events", "metrics", "otel_spans", "otel_logs"]) {
+    await connection.run(
+      `DROP VIEW IF EXISTS ${normalizedInstance}.collector.${table}`,
+    );
+  }
+  try {
+    await connection.run("DETACH _src");
+  } catch {
+    /* not attached */
+  }
+  await attachCollector(connection, opts, "_src");
+  for (const table of ["events", "metrics", "otel_spans", "otel_logs"]) {
+    await connection.run(
+      `CREATE VIEW ${normalizedInstance}.collector.${table} AS SELECT * FROM _src.${normalizedInstance}.${table}`,
+    );
+  }
+  await connection.run(`USE ${normalizedInstance}.collector`);
+}
+
 export async function applyHouseMacros(connection: DuckDBConnection) {
   await connection.run(`
     CREATE OR REPLACE TEMP MACRO identity(uid, aid) AS coalesce(uid, aid);
