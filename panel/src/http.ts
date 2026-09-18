@@ -1,6 +1,6 @@
 import type { ViteDevServer } from "vite";
 import { applyCatalogViews, loadCatalog } from "./catalog";
-import { materialize, shouldFetch, writeIndex, type CacheEntry } from "./cache";
+import { materialize, materializeCollectorTables, shouldFetch, writeIndex, type CacheEntry } from "./cache";
 import type { PanelConfig } from "./config";
 import { applyHouseMacros, type PanelDb } from "./db";
 import { inferEvents, inferMetrics, promoteEvent, promoteMetric } from "./infer";
@@ -17,6 +17,7 @@ export type PanelState = {
 
 async function refresh(state: PanelState) {
   await applyHouseMacros(state.db.connection);
+  await materializeCollectorTables(state.db.connection, state.panelCatalog, state.cfg.cacheDir);
   await applyCatalogViews(state.db.connection, loadCatalog(state.cfg.repoRoot));
   const queries = discoverQueries(state.cfg.repoRoot);
   const entries: CacheEntry[] = [];

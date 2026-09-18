@@ -47,6 +47,29 @@ async function copySqlToParquet(connection: DuckDBConnection, sql: string, dest:
   }
 }
 
+export const COLLECTOR_TABLES = ["events", "metrics", "otel_spans", "otel_logs"] as const;
+
+export async function materializeCollectorTables(
+  connection: DuckDBConnection,
+  panelCatalog: string,
+  cacheDir: string,
+) {
+  mkdirSync(cacheDir, { recursive: true });
+  for (const table of COLLECTOR_TABLES) {
+    const tmp = join(cacheDir, `.${table}.src.parquet.tmp`);
+    const dest = join(cacheDir, `${table}.src.parquet`);
+    await copySqlToParquet(connection, `SELECT * FROM ${table}`, tmp);
+    renameSync(tmp, dest);
+    const escaped = dest.replace(/'/g, "''");
+    await connection.run(
+      `CREATE OR REPLACE TABLE "${panelCatalog}".cache.${table}_src AS SELECT * FROM read_parquet('${escaped}')`,
+    );
+    await connection.run(
+      `CREATE OR REPLACE VIEW ${table} AS SELECT * FROM "${panelCatalog}".cache.${table}_src`,
+    );
+  }
+}
+
 export async function materialize(
   connection: DuckDBConnection,
   panelCatalog: string,

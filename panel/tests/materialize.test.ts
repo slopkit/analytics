@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isStreamingMaterializeError, materialize } from "../src/cache";
+import { isStreamingMaterializeError, materialize, materializeCollectorTables } from "../src/cache";
 import { openPanelDb } from "../src/db";
 
 test("recognizes DuckDB streaming CTAS errors from Quack", () => {
@@ -27,6 +27,40 @@ test("materialize copies FROM-first SQL to parquet then cache", async () => {
     const entry = await materialize(db.connection, catalog, "q", "FROM t SELECT n", join(dir, "cache"));
     expect(entry.rows).toBe(1);
     expect(entry.path.endsWith("q.parquet")).toBe(true);
+  } finally {
+    await db.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("collector table copies let a union of two event scans materialize", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pa-mat-union-"));
+  const db = await openPanelDb(join(dir, "p.duckdb"));
+  try {
+    await db.connection.run("CREATE TABLE src_events AS SELECT 'a' AS event UNION ALL SELECT 'b'");
+    await db.connection.run("CREATE VIEW events AS SELECT * FROM src_events");
+    await db.connection.run("CREATE VIEW metrics AS SELECT 'm' AS name WHERE false");
+    await db.connection.run("CREATE VIEW otel_spans AS SELECT 1 AS n WHERE false");
+    await db.connection.run("CREATE VIEW otel_logs AS SELECT 1 AS n WHERE false");
+    const catalog = (
+      (await db.connection.runAndReadAll("SELECT current_database() AS d")).getRowObjectsJS()[0] as {
+        d: string;
+      }
+    ).d;
+    await materializeCollectorTables(db.connection, catalog, join(dir, "cache"));
+    const entry = await materialize(
+      db.connection,
+      catalog,
+      "failure_rates",
+      `WITH attempts AS (
+         SELECT 'pull' AS operation, count(*) AS n FROM events WHERE event = 'a'
+         UNION ALL
+         SELECT 'session', count(*) FROM events WHERE event = 'b'
+       )
+       SELECT * FROM attempts`,
+      join(dir, "cache"),
+    );
+    expect(entry.rows).toBe(2);
   } finally {
     await db.close();
     await rm(dir, { recursive: true, force: true });
