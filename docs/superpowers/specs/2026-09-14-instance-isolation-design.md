@@ -127,7 +127,7 @@ Local: a single `COLLECTOR_PANEL_NOTIFY_URL` as today.
 
 One Push app (`analytics`). One collector component: `/v1`, the DuckDB file, write-key map, Quack proxy.
 
-One panel component per instance, same image, different env (`PANEL_INSTANCE`, Quack token, `PANEL_REPO`). Root owns `/` on `analytics.slopkit.dev`. Product panels use `component.domain` (for example `roast.analytics.slopkit.dev`), not a path under root.
+One panel component per instance, same image, different env (`PANEL_INSTANCE`, Quack token, `PANEL_REPO_DIR`). Root owns `/` on `analytics.slopkit.dev`. Product panels use `component.domain` (for example `roast.analytics.slopkit.dev`), not a path under root.
 
 Adding an instance: a write key, a Quack token, a notify URL, a panel component, a panel repo. No second collector. The schema is created by the collector.
 

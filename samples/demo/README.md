@@ -3,7 +3,7 @@
 Generic events log and metrics over the local collector.
 
 ```bash
-export PANEL_REPO="$PWD/samples/demo"
+export PANEL_REPO_DIR="$PWD/samples/demo"
 bun run panel
 bun run seed
 ```

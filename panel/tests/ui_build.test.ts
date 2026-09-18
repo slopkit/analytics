@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildPanelUi, distResponse, existingPanelDist } from "../src/ui_dist";
@@ -45,4 +45,13 @@ describe("production UI build", () => {
     new Bun.Transpiler({ loader: "js" }).transform(events!);
     expect(events).toContain("Chart");
   }, 60_000);
+
+  test("ignores a dist built for another panel-repo revision", () => {
+    const out = mkdtempSync(join(tmpdir(), "panel-stamp-"));
+    writeFileSync(join(out, "index.html"), "<html></html>");
+    writeFileSync(join(out, ".repo-rev"), "aaa\n");
+    expect(existingPanelDist(out, "bbb")).toBeUndefined();
+    expect(existingPanelDist(out, "aaa")).toBe(out);
+    expect(existingPanelDist(out)).toBe(out);
+  });
 });

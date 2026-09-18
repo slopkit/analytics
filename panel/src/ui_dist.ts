@@ -1,7 +1,8 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
+import { repoHead } from "./git";
 
 const panelRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -16,20 +17,28 @@ const MIME: Record<string, string> = {
 };
 
 export const panelDistDir = join(panelRoot, "dist");
+const repoStamp = ".repo-rev";
 
-export function existingPanelDist(outDir = panelDistDir): string | undefined {
+export function existingPanelDist(outDir = panelDistDir, repoRev?: string): string | undefined {
   if (process.env.PANEL_REBUILD === "1") return;
-  if (existsSync(join(outDir, "index.html"))) return outDir;
+  if (!existsSync(join(outDir, "index.html"))) return;
+  if (repoRev) {
+    if (!existsSync(join(outDir, repoStamp))) return;
+    if (readFileSync(join(outDir, repoStamp), "utf8").trim() !== repoRev) return;
+  }
+  return outDir;
 }
 
 export async function buildPanelUi(repo: string, outDir = panelDistDir): Promise<string> {
-  process.env.PANEL_REPO = repo;
+  process.env.PANEL_REPO_DIR = repo;
   await build({
     configFile: join(panelRoot, "vite.config.ts"),
     root: panelRoot,
     mode: "production",
     build: { outDir, emptyOutDir: true },
   });
+  const rev = repoHead(repo);
+  if (rev) writeFileSync(join(outDir, repoStamp), `${rev}\n`);
   return outDir;
 }
 

@@ -7,6 +7,19 @@ include:
 stages:
   - deploy
 
+publish_panel:
+  extends: .push:ci-before
+  stage: deploy
+  variables:
+    CONTAINER_RUNTIME: podman
+    CONTAINER_PLATFORM: linux/amd64
+    DOCKER_REGISTRY: $CI_REGISTRY_IMAGE
+  script:
+    - bash deploy/publish-panel-image.sh
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
 deploy:
   extends: .push:deploy
   environment:

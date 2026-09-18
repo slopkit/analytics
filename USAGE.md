@@ -20,12 +20,14 @@ bun run collector
 
 ```bash
 export COLLECTOR_DUCKDB_PATH="$PWD/collector.duckdb"
-export PANEL_REPO="$PWD/template"
+export PANEL_REPO_DIR="$PWD/template"
 export PANEL_INSTANCE=local
 export PANEL_HTTP_PORT=7411
 export PANEL_QUACK_TOKEN=panel-token
 bun run panel
 ```
+
+A second git repo of pages uses the same process. Set `PANEL_REPO_DIR` to that working tree. Hosted panels also set `PANEL_REPO_URL` so the image can clone the tree into its volume.
 
 `COLLECTOR_INSTANCE` and `PANEL_INSTANCE` both default to `local`. Shared collectors configure instance maps such as `COLLECTOR_WRITE_KEYS=roast:sk_roast,root:sk_root`, `COLLECTOR_QUACK_TOKENS=roast:tok_roast,root:tok_root`, and `COLLECTOR_PANEL_NOTIFY_URLS=roast:http://roast/internal/notify,root:http://root/internal/notify`. Each panel uses the matching `PANEL_INSTANCE` and `PANEL_QUACK_TOKEN`.
 

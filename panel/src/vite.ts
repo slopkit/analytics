@@ -8,7 +8,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const panelRoot = join(here, "..");
 
 export function viteServerOptions(env: Record<string, string | undefined> = process.env) {
-  const repo = env.PANEL_REPO ?? join(panelRoot, "../template");
+  const repo = env.PANEL_REPO_DIR ?? join(panelRoot, "../template");
   return {
     middlewareMode: true,
     hmr: !["0", "false", "no"].includes((env.PANEL_VITE_HMR ?? "").toLowerCase()),

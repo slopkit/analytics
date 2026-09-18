@@ -7,7 +7,18 @@ import {
 
 describe("panel instance config", () => {
   test("defaults to the collector's local instance", () => {
-    expect(loadPanelConfig({ PANEL_REPO: "/tmp/product-panel" }).instance).toBe("local");
+    expect(loadPanelConfig({ PANEL_REPO_DIR: "/tmp/product-panel" }).instance).toBe("local");
+  });
+
+  test("reads the panel repo clone URL", () => {
+    const cfg = loadPanelConfig({
+      PANEL_REPO_DIR: "/data/panel",
+      PANEL_REPO_URL: "https://gitlab.techtailors.net/slopkit/rig-analytics.git",
+      PANEL_REPO_BRANCH: "main",
+    });
+    expect(cfg.repoRoot).toBe("/data/panel");
+    expect(cfg.repoUrl).toBe("https://gitlab.techtailors.net/slopkit/rig-analytics.git");
+    expect(cfg.repoBranch).toBe("main");
   });
 
   test("normalizes configured instance names to lowercase", () => {

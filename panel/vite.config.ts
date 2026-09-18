@@ -7,7 +7,7 @@ import { mdxCompileOptions } from "./src/mdx_options.ts";
 import { pageRoutes } from "./src/page_routes.ts";
 
 export default defineConfig(() => {
-  const repo = process.env.PANEL_REPO ?? join(process.cwd(), "../template");
+  const repo = process.env.PANEL_REPO_DIR ?? join(process.cwd(), "../template");
   return {
     appType: "custom",
     build: {

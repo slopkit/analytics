@@ -9,6 +9,8 @@ export type PanelConfig = {
   panelDuckdbPath: string;
   cacheDir: string;
   repoRoot: string;
+  repoUrl: string;
+  repoBranch: string;
   maxBytes: number;
   maxRows: number;
   httpHost: string;
@@ -16,7 +18,7 @@ export type PanelConfig = {
 };
 
 export function loadPanelConfig(env: Record<string, string | undefined>): PanelConfig {
-  const repoRoot = env.PANEL_REPO ?? process.cwd();
+  const repoRoot = env.PANEL_REPO_DIR ?? process.cwd();
   return {
     instance: assertInstanceName(env.PANEL_INSTANCE ?? "local"),
     quackUri: env.PANEL_QUACK_URI ?? "quack:localhost",
@@ -26,6 +28,8 @@ export function loadPanelConfig(env: Record<string, string | undefined>): PanelC
     panelDuckdbPath: env.PANEL_DUCKDB_PATH ?? `${repoRoot}/data/panel.duckdb`,
     cacheDir: env.PANEL_CACHE_DIR ?? `${repoRoot}/data/cache`,
     repoRoot,
+    repoUrl: env.PANEL_REPO_URL ?? "",
+    repoBranch: env.PANEL_REPO_BRANCH ?? "main",
     maxBytes: Number(env.PANEL_CACHE_MAX_BYTES ?? 33_554_432),
     maxRows: Number(env.PANEL_CACHE_MAX_ROWS ?? 500_000),
     httpHost: env.PANEL_HTTP_HOST ?? "127.0.0.1",

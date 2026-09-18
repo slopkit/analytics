@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { buildPanelUi, distResponse, panelDistDir } from "./ui_dist";
 
 const panelRoot = dirname(fileURLToPath(import.meta.url));
-const repo = process.env.PANEL_REPO ?? join(panelRoot, "../../template");
+const repo = process.env.PANEL_REPO_DIR ?? join(panelRoot, "../../template");
 const dist = await buildPanelUi(repo, panelDistDir);
 
 const server = Bun.serve({

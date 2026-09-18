@@ -10,7 +10,7 @@ describe("vite virtual pages", () => {
     const repo = mkdtempSync(join(tmpdir(), "panel-vite-"));
     mkdirSync(join(repo, "pages"));
     writeFileSync(join(repo, "pages", "events.mdx"), "## Events\n");
-    process.env.PANEL_REPO = repo;
+    process.env.PANEL_REPO_DIR = repo;
     const vite = await startVite();
     try {
       const pages = await vite.transformRequest("virtual:pages");
