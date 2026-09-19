@@ -42,6 +42,31 @@ curl -sS -X POST http://127.0.0.1:7410/v1/metrics \
   -d '{"metrics":[{"name":"checkout.latency","value":184,"unit":"ms","attributes":{"step":"pay"}}]}'
 ```
 
+```typescript
+import { createAnalytics, LOCAL_COLLECTOR } from "@slopkit/analytics";
+
+const analytics = createAnalytics({
+  host: LOCAL_COLLECTOR,
+  // writeKey is required when the collector has COLLECTOR_WRITE_KEYS
+});
+
+analytics.events.track({
+  event: "Signed Up",
+  userId: "u1",
+  properties: { plan: "pro" },
+});
+
+analytics.metrics.record("checkout.latency", 184, {
+  unit: "ms",
+  attributes: { step: "pay" },
+});
+
+await analytics.flush();
+analytics.close();
+```
+
+The published package is ESM JavaScript in `dist/`, so Node 18+ can `import "@slopkit/analytics"` without Bun. `bun run --filter @slopkit/analytics build` emits that folder; `npm pack` / publish runs the same build.
+
 A 200 body is `{"success":true}`.
 
 After ingest, refresh caches. This returns HTTP 204 with an empty body. The collector also POSTs the writer instance and root URLs from `COLLECTOR_PANEL_NOTIFY_URLS` when a request resolves at least one row, including a deduplicated retry.

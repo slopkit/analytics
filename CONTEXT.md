@@ -28,6 +28,10 @@ _Avoid_: admin, global (unless you mean our hosted collector), superuser
 The Segment-style `Authorization: Basic` secret on `/v1`. The collector maps each key to one instance and stamps that column. It is not the Quack token.
 _Avoid_: namespace, API key (unless you mean this header), Quack token
 
+**SDK**:
+The `@slopkit/analytics` library. Apps call `createAnalytics` and POST events and metrics to a collector over HTTP. It is not the panel and it does not speak Quack.
+_Avoid_: embeddable client, Quack client, DuckDB writer
+
 **Event**:
 A Segment-shaped HTTP JSON record (`identify`, `track`, and the rest) stored as a row. Semi-structured fields (`properties`, `traits`, `context`) are DuckDB `VARIANT`. Apps send it over HTTP, never over Quack or the Appender.
 _Avoid_: span, log, metric, observation
