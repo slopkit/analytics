@@ -78,8 +78,8 @@ export async function attachCollector(
   const q = quackUriWithToken(opts.quackUri, opts.token).replace(/'/g, "''");
   const tok = opts.token.replace(/'/g, "''");
   const ssl = quackHostIsLoopback(opts.quackUri) ? "" : ", DISABLE_SSL true";
-  const attempts = Math.max(1, opts.attachAttempts ?? (opts.filePath ? 1 : 12));
-  const delayMs = opts.attachDelayMs ?? 500;
+  const attempts = Math.max(1, opts.attachAttempts ?? (opts.filePath ? 1 : 90));
+  const delayMs = opts.attachDelayMs ?? (opts.filePath ? 0 : 2_000);
   let lastErr: unknown;
   for (let i = 0; i < attempts; i++) {
     try {

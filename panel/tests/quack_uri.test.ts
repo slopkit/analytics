@@ -34,6 +34,24 @@ describe("quackUriWithToken", () => {
     ]);
   });
 
+  test("keeps retrying a remote attach after the collector recreate window", async () => {
+    let attempts = 0;
+    const connection = {
+      async run(sql: string) {
+        if (sql.startsWith("LOAD") || sql.startsWith("INSTALL")) return;
+        attempts += 1;
+        throw new Error("Could not connect to server");
+      },
+    } as unknown as DuckDBConnection;
+    const result = await attachCollector(connection, {
+      quackUri: "quack:collector",
+      token: "tok_root",
+      attachDelayMs: 0,
+    }).catch((err: Error) => err);
+    expect(attempts).toBe(90);
+    expect(String(result)).toContain("quack attach failed");
+  });
+
   test("retries a remote attach while the collector is down", async () => {
     let attempts = 0;
     const connection = {
