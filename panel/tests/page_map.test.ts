@@ -2,13 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  buildPageManifest,
-  pageLabel,
-  reportRouteFromRel,
-  resolvePageSrc,
-  walkMdx,
-} from "../src/page_map";
+import { pageLabel, reportRouteFromRel, resolvePageSrc } from "../src/page_map";
+import { buildPageManifest, walkMdx } from "../src/page_scan";
 
 test("maps report files onto /p routes, never /index", () => {
   expect(reportRouteFromRel("index.mdx")).toBe("/p");

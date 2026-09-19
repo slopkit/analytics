@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { walkMdx } from "./page_map.ts";
+import { walkMdx } from "./page_scan.ts";
 
 export class DuplicateQueryError extends Error {
   constructor(name: string, a: string, b: string) {

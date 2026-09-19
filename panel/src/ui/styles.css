@@ -1,10 +1,42 @@
-:root {
+:root, [data-theme="light"] {
+  color-scheme: light;
   --ink: #1c1916;
   --mute: #6b6258;
   --paper: #f6f1e8;
   --field: #2f4a3c;
+  --on-field: #f6f1e8;
   --line: #e2d8c8;
   --chip: #efe6d6;
+  --card: #fffdf8;
+  --header: #2f4a3c;
+  --header-mute: #d7e4db;
+  --header-sep: #9bb5a4;
+  --danger: #8a2b2b;
+  --danger-bg: #fff8f4;
+  --danger-line: #e2c8c0;
+  --warn-bg: #f3ddb0;
+  --warn-line: #e2c37a;
+  --warn-ink: #6d5420;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #f3eee6;
+  --mute: #b4aaa0;
+  --paper: #161411;
+  --field: #3d5c4c;
+  --on-field: #f6f1e8;
+  --line: #3c352c;
+  --chip: #2a251f;
+  --card: #1f1b17;
+  --header: #1e2c24;
+  --header-mute: #b7c9bc;
+  --header-sep: #7d9a86;
+  --danger: #e89a90;
+  --danger-bg: #2a1c1a;
+  --danger-line: #5a3834;
+  --warn-bg: #3d3220;
+  --warn-line: #7a6230;
+  --warn-ink: #e6c88a;
 }
 * { box-sizing: border-box; }
 html, body {
@@ -14,25 +46,44 @@ html, body {
   font: 16px/1.5 ui-rounded, "Hiragino Maru Gothic ProN", "Segoe UI", sans-serif;
 }
 header {
-  background: var(--field);
-  color: #f6f1e8;
+  background: var(--header);
+  color: var(--on-field);
   padding: 1rem 1.6rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem 1.2rem;
 }
-.brand { margin: 0; font-weight: 700; letter-spacing: -0.03em; }
-.brand a, .crumbs a { color: #f6f1e8; text-decoration: none; }
-.crumbs { font-size: 0.95rem; color: #d7e4db; }
-.crumb-sep { color: #9bb5a4; }
-.locate { margin-left: auto; }
+.crumbs {
+  font-size: 0.95rem;
+  color: var(--header-mute);
+  flex: 1 1 auto;
+}
+.crumbs a {
+  color: var(--on-field);
+  text-decoration: none;
+}
+.crumbs a[aria-current="page"] { font-weight: 650; }
+.crumb-sep { color: var(--header-sep); }
+.brand { font-weight: 700; letter-spacing: -0.03em; }
+.theme-switch {
+  margin-left: auto;
+  border: 0;
+  border-radius: 10px;
+  padding: 0.4rem 0.75rem;
+  font: inherit;
+  font-weight: 650;
+  background: color-mix(in oklab, var(--on-field) 14%, transparent);
+  color: var(--on-field);
+  cursor: pointer;
+}
 .split {
   display: grid;
   grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr);
   min-height: calc(100vh - 4.2rem);
 }
 .split aside {
+  background: var(--card);
   border-right: 1px solid var(--line);
   padding: 0.75rem 0;
   min-height: 0;
@@ -48,7 +99,7 @@ header {
 }
 .tile {
   display: block;
-  background: #fffdf8;
+  background: var(--card);
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 0.95rem 1rem 1rem;
@@ -65,7 +116,7 @@ h2 { margin: 1.2rem 0 0.75rem; font-size: 1.15rem; }
 table {
   width: 100%;
   border-collapse: collapse;
-  background: #fffdf8;
+  background: var(--card);
   border: 1px solid var(--line);
   border-radius: 12px;
   overflow: hidden;
@@ -81,10 +132,10 @@ th { color: var(--mute); font-weight: 600; font-size: 0.8rem; }
 tr:last-child td { border-bottom: 0; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; }
 .mute { color: var(--mute); }
-.err { color: #8a2b2b; }
+.err { color: var(--danger); }
 .err-tile {
-  background: #fff8f4;
-  border: 1px solid #e2c8c0;
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-line);
   border-radius: 14px;
   padding: 0.85rem 1rem;
   margin: 0 0 1.25rem;
@@ -105,7 +156,7 @@ tr:last-child td { border-bottom: 0; }
   margin-bottom: 1.25rem;
 }
 .stat {
-  background: #fffdf8;
+  background: var(--card);
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 0.85rem 1rem;
@@ -113,7 +164,7 @@ tr:last-child td { border-bottom: 0; }
 .stat-k { color: var(--mute); font-size: 0.8rem; }
 .stat-v { font-size: 1.55rem; letter-spacing: -0.03em; font-weight: 650; }
 .chart-card {
-  background: #fffdf8;
+  background: var(--card);
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 0.9rem 0.9rem 0.4rem;
@@ -126,7 +177,7 @@ tr:last-child td { border-bottom: 0; }
   margin: 0 0 1.1rem;
 }
 .repo-status {
-  background: #fffdf8;
+  background: var(--card);
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 0.85rem 1rem;
@@ -175,10 +226,10 @@ tr:last-child td { border-bottom: 0; }
 .field-stat { font-size: 0.7rem; color: var(--mute); }
 .field-used-in { background: var(--chip); }
 .field-used-out {
-  background: #f3ddb0;
-  border-color: #e2c37a;
+  background: var(--warn-bg);
+  border-color: var(--warn-line);
 }
-.field-used-out .field-stat { color: #6d5420; }
+.field-used-out .field-stat { color: var(--warn-ink); }
 .field-idle-in {
   background: transparent;
   border-color: var(--line);
@@ -202,7 +253,7 @@ tr:last-child td { border-bottom: 0; }
   font-weight: 650;
   cursor: pointer;
 }
-.btn-promote { background: var(--field); color: #f6f1e8; }
+.btn-promote { background: var(--field); color: var(--on-field); }
 .btn-quiet {
   background: var(--chip);
   color: var(--ink);

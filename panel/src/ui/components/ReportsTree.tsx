@@ -1,18 +1,19 @@
 import { FileTree, useFileTree } from "@pierre/trees/react";
 import { useEffect, useRef } from "react";
 import { manifest } from "virtual:pages";
-import { ancestorDirs, treePathFromRoute } from "../../page_map";
+import { ancestorDirs } from "../../page_map";
 import { collapseDeepest } from "../../tree_fit";
 import { useNavigate } from "../nav";
+import { hrefFromTreePath, reportTreeIcons, reportTreeStyle, treePathFromReportRoute } from "../tree_theme";
 
-const reportFiles = manifest.reports.map((r) => r.file.replace(/\.mdx$/, ""));
+const reportFiles = manifest.reports.map((r) => r.file);
 
 export function ReportsTree({ path, locate }: { path: string; locate: number }) {
   const go = useNavigate();
   const goRef = useRef(go);
   goRef.current = go;
   const files = reportFiles;
-  const current = treePathFromRoute(path);
+  const current = treePathFromReportRoute(path, files);
   const { model } = useFileTree({
     paths: files,
     initialExpansion: "open",
@@ -20,10 +21,11 @@ export function ReportsTree({ path, locate }: { path: string; locate: number }) 
     dragAndDrop: false,
     renaming: false,
     density: "compact",
+    icons: reportTreeIcons,
     onSelectionChange: (selected) => {
       const next = selected[0];
       if (!next) return;
-      const href = `/p/${next}`;
+      const href = hrefFromTreePath(next);
       if (href !== window.location.pathname) goRef.current(href);
     },
   });
@@ -46,14 +48,14 @@ export function ReportsTree({ path, locate }: { path: string; locate: number }) 
     }
     if (current) {
       model.getItem(current)?.select();
-      if (locate) model.scrollToPath(current, { offset: "center", focus: true });
+      model.scrollToPath(current, { offset: "center", focus: true });
     }
   }, [model, current, locate, files]);
 
   if (!files.length) return <p className="mute tree-empty">No reports</p>;
   return (
     <div className="report-tree" ref={boxRef}>
-      <FileTree model={model} className="report-tree-host" />
+      <FileTree model={model} className="report-tree-host" style={reportTreeStyle} />
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseFrontmatter } from "./frontmatter.ts";
 import { mdxCompileOptions } from "./mdx_options.ts";
-import { buildPageManifest } from "./page_map.ts";
+import { buildPageManifest } from "./page_scan.ts";
 
 function virtualPageFile(id: string): string | undefined {
   if (!id.startsWith("virtual:page/") || !id.endsWith(".mdx.js")) return;
