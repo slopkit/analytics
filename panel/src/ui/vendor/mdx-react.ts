@@ -1,1 +1,1 @@
-export * from "@mdx-js/react";
+export { MDXProvider, useMDXComponents } from "@mdx-js/react";

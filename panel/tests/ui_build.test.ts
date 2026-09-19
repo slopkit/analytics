@@ -72,5 +72,10 @@ describe("production shell build", () => {
     const shell = readFileSync(join(out, map!.imports["panel-ui"]!.slice(2)), "utf8");
     expect(shell).toContain("mount");
     expect(map!.css.length).toBeGreaterThan(0);
+    const jsx = await import(join(out, map!.imports["react/jsx-runtime"]!.slice(2)));
+    expect(jsx.Fragment).toBeTruthy();
+    expect(typeof jsx.jsx).toBe("function");
+    const react = await import(join(out, map!.imports.react!.slice(2)));
+    expect(typeof react.useState).toBe("function");
   }, 60_000);
 });

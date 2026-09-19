@@ -21,6 +21,10 @@ export function reportRouteFromRel(rel: string): string {
   return `/p/${stem}`;
 }
 
+export function pageTitles(manifest: PageManifest): Record<string, string> {
+  return Object.fromEntries(Object.entries(manifest.pages).map(([route, page]) => [route, page.title]));
+}
+
 export function pageLabel(route: string, title?: string): string {
   if (title) return title;
   if (route === "/") return "Home";

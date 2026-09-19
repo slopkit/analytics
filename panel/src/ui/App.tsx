@@ -1,9 +1,9 @@
 import { MDXProvider } from "@mdx-js/react";
 import { useEffect, useState, type ComponentType } from "react";
 import { breadcrumbs } from "../breadcrumbs";
-import type { PageManifest } from "../page_map";
+import { pageTitles, type PageManifest } from "../page_map";
 import { applyTheme, themeFromStorage, type Theme } from "../theme";
-import { Pages, type PageLoaders } from "./page_loaders";
+import { Pages, usePages, type PageLoaders } from "./page_loaders";
 import { CacheList } from "./components/CacheList";
 import { Chart } from "./components/Chart";
 import { DataTable } from "./components/DataTable";
@@ -37,15 +37,12 @@ function pathOf() {
   return p === "" ? "/" : p;
 }
 
-function titlesFromManifest() {
-  return Object.fromEntries(Object.entries(manifest.pages).map(([route, page]) => [route, page.title]));
-}
-
 function isReportPath(path: string) {
   return path === "/p" || path.startsWith("/p/");
 }
 
 function LoadedPage({ path }: { path: string }) {
+  const { pages, manifest } = usePages();
   const [PageView, setPageView] = useState<ComponentType | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -73,7 +70,7 @@ function LoadedPage({ path }: { path: string }) {
         const cause = err.cause instanceof Error ? err.cause.message : "";
         setError([err.message, cause].filter(Boolean).join(" — "));
       });
-  }, [path]);
+  }, [manifest.hasRoot, pages, path]);
 
   if (error) return <p className="err">{error}</p>;
   if (!PageView) return <p className="mute">Loading…</p>;
@@ -98,7 +95,7 @@ export function App({ pages, manifest }: { pages: PageLoaders; manifest: PageMan
   const [locate, setLocate] = useState(0);
   const [theme, setTheme] = useState<Theme>(readTheme);
   const report = isReportPath(path);
-  const crumbs = breadcrumbs(path, titlesFromManifest());
+  const crumbs = breadcrumbs(path, pageTitles(manifest));
 
   useEffect(() => {
     applyTheme(theme);

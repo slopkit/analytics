@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pageLabel, reportRouteFromRel, resolvePageSrc } from "../src/page_map";
+import { pageLabel, pageTitles, reportRouteFromRel, resolvePageSrc } from "../src/page_map";
 import { buildPageManifest, walkMdx } from "../src/page_scan";
 
 test("maps report files onto /p routes, never /index", () => {
@@ -25,6 +25,16 @@ test("resolves Page src to a system path or /p report", () => {
   expect(resolvePageSrc("/events")).toBe("/events");
   expect(resolvePageSrc("kpis.mdx")).toBe("/p/kpis");
   expect(resolvePageSrc("./lalala/report")).toBe("/p/lalala/report");
+});
+
+test("pageTitles reads titles from the manifest", () => {
+  expect(
+    pageTitles({
+      hasRoot: false,
+      pages: { "/events": { id: "system/events.mdx", title: "Events" } },
+      reports: [],
+    }),
+  ).toEqual({ "/events": "Events" });
 });
 
 test("labels use frontmatter title or the last path segment", () => {
