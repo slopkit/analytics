@@ -1,4 +1,6 @@
 node_modules/
+packages/analytics/dist/
+*.tgz
 panel/dist/
 panel/dist-ui/
 *.duckdb

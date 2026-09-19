@@ -120,7 +120,7 @@ export function createAnalytics(opts: AnalyticsOptions) {
   let timer: ReturnType<typeof setInterval> | undefined;
   if (flushIntervalMs > 0) {
     timer = setInterval(flushQuiet, flushIntervalMs);
-    timer.unref?.();
+    (timer as { unref?: () => void }).unref?.();
   }
   const unbindPage = bindPageLifecycle(flushQuiet);
 

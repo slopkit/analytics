@@ -74,6 +74,8 @@ await analytics.flush();
 analytics.close();
 ```
 
+The published package is ESM JavaScript in `dist/`, so Node 18+ can `import "@slopkit/analytics"` without Bun. `bun run --filter @slopkit/analytics build` emits that folder; `npm pack` / publish runs the same build.
+
 A 200 body is `{"success":true}`.
 
 After ingest, refresh caches. This returns HTTP 204 with an empty body. The collector also POSTs the writer instance and root URLs from `COLLECTOR_PANEL_NOTIFY_URLS` when a request resolves at least one row, including a deduplicated retry.
