@@ -63,7 +63,7 @@ describe("collector --once", () => {
         event_name: event.name,
       });
       expect(JSON.parse(rows[0].properties)).toEqual(event.properties);
-      expect(received).toHaveLength(1);
+      expect(received.map((item) => (item as { url: string }).url)).toEqual(["/v1/batch"]);
       expect(received[0]).toMatchObject({
         url: "/v1/batch",
         auth: `Basic ${Buffer.from("test-write-key:").toString("base64")}`,
@@ -81,6 +81,61 @@ describe("collector --once", () => {
           ],
         },
       });
+    } finally {
+      server.stop();
+    }
+  });
+
+  test("posts metrics to the sibling /v1/metrics path", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pa-once-"));
+    dirs.push(dir);
+    const dbPath = join(dir, "analytics.duckdb");
+    const received: unknown[] = [];
+    const server = Bun.serve({
+      port: 0,
+      async fetch(request) {
+        received.push({
+          url: new URL(request.url).pathname,
+          body: await request.json(),
+        });
+        return Response.json({ success: true });
+      },
+    });
+    try {
+      const event = {
+        eventId: "11111111-1111-4111-8111-111111111111",
+        anonymousId: "22222222-2222-4222-8222-222222222222",
+        name: "agent.pull.completed",
+        catalogVersion: "1.0.0",
+        timestamp: "2026-09-16T03:00:00.000Z",
+        properties: { name: "deepwriter" },
+      };
+      const metrics = [
+        {
+          name: "rig.pull.count",
+          value: 1,
+          unit: "count",
+          attributes: { name: "deepwriter" },
+          time: event.timestamp,
+          messageId: "metric-1",
+        },
+      ];
+      await runOnce({
+        stdin: `${JSON.stringify({ event, metrics })}\n`,
+        env: {
+          COLLECTOR_ANALYTICS_DB_PATH: dbPath,
+          COLLECTOR_ANALYTICS_INGEST_URL: `http://127.0.0.1:${server.port}/v1/batch`,
+          COLLECTOR_ANALYTICS_WRITE_KEY: "test-write-key",
+        },
+      });
+      expect(received.map((item) => (item as { url: string }).url).sort()).toEqual([
+        "/v1/batch",
+        "/v1/metrics",
+      ]);
+      const metricPost = received.find(
+        (item) => (item as { url: string }).url === "/v1/metrics",
+      ) as { body: { metrics: unknown[] } };
+      expect(metricPost.body).toEqual({ metrics });
     } finally {
       server.stop();
     }

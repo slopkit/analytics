@@ -1,20 +1,15 @@
 import { DuckDBInstance } from "@duckdb/node-api";
+import { metricsIngestUrl, parseOnceInput } from "./once-input";
 
-export type OnceEvent = {
-  eventId: string;
-  anonymousId: string;
-  name: string;
-  catalogVersion: string;
-  timestamp: string;
-  properties: unknown;
-};
+export { metricsIngestUrl, parseOnceInput };
+export type { OnceEvent, OnceMetric } from "./once-input";
 
 export async function runOnce(opts: {
   stdin: string;
   env: Record<string, string | undefined>;
   fetchImpl?: typeof fetch;
 }): Promise<void> {
-  const event = JSON.parse(opts.stdin.trim()) as OnceEvent;
+  const { event, metrics } = parseOnceInput(opts.stdin);
   const dbPath = opts.env.COLLECTOR_ANALYTICS_DB_PATH;
   if (!dbPath) throw new Error("COLLECTOR_ANALYTICS_DB_PATH is required");
 
@@ -78,5 +73,16 @@ export async function runOnce(opts: {
     });
   } catch {
     // Local write already succeeded; uplink must not fail --once.
+  }
+  if (metrics.length === 0) return;
+  try {
+    await fetchImpl(metricsIngestUrl(ingestUrl), {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ metrics }),
+      signal: AbortSignal.timeout(2_000),
+    });
+  } catch {
+    // Metrics uplink is best-effort, same as the event batch.
   }
 }
