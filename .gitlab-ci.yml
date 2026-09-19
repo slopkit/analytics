@@ -87,13 +87,6 @@ publish-npm:
     - nix
   stage: deploy
   needs: []
-  before_script:
-    - !reference [.publish_collector_bun, before_script]
-    - |
-      set -euo pipefail
-      export PATH="$(nix-build --no-out-link -E 'with import <nixpkgs> {}; nodejs_26')/bin:$PATH"
-      node -v
-      npm -v
   script:
     - bash scripts/with-libstdcxx bun test packages/analytics
     - |
@@ -101,25 +94,15 @@ publish-npm:
       cd packages/analytics
       bun run build
       registry="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/npm/"
-      npmrc="${HOME}/.npmrc-analytics-publish"
       {
         printf '@slopkit:registry=%s\n' "$registry"
         printf '//%s/api/v4/projects/%s/packages/npm/:_authToken=%s\n' \
           "$CI_SERVER_HOST" "$CI_PROJECT_ID" "$CI_JOB_TOKEN"
         printf '//%s/api/v4/projects/slopkit%%2Fanalytics/packages/npm/:_authToken=%s\n' \
           "$CI_SERVER_HOST" "$CI_JOB_TOKEN"
-      } > "$npmrc"
-      version="$(bun -e 'console.log(require("./package.json").version)')"
-      if out="$(npm publish --ignore-scripts --userconfig "$npmrc" 2>&1)"; then
-        printf '%s\n' "$out"
-      else
-        printf '%s\n' "$out"
-        if printf '%s\n' "$out" | grep -q 'cannot publish over the previously published'; then
-          echo "already published ${version}"
-        else
-          exit 1
-        fi
-      fi
+      } > .npmrc
+      bun publish --access public --ignore-scripts --tolerate-republish
+      rm -f .npmrc
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
