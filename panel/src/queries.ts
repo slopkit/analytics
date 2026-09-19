@@ -53,9 +53,7 @@ export function discoverQueries(sources: string | QuerySource[]): NamedQuery[] {
   const list: QuerySource[] = typeof sources === "string" ? [{ root: sources }] : sources;
   const found = new Map<string, NamedQuery>();
   for (const source of list) {
-    for (const query of loadSource(source).values()) {
-      if (!found.has(query.name)) found.set(query.name, query);
-    }
+    for (const query of loadSource(source).values()) found.set(query.name, query);
   }
   return [...found.values()];
 }

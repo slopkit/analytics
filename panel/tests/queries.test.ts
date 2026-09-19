@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { discoverQueries } from "../src/queries";
 
-test("earlier sources win on a name clash and pages are walked recursively", () => {
+test("later sources win on a name clash and pages are walked recursively", () => {
   const panel = mkdtempSync(join(tmpdir(), "q-panel-"));
   const repo = mkdtempSync(join(tmpdir(), "q-repo-"));
   mkdirSync(join(panel, "queries"));
@@ -22,7 +22,7 @@ test("earlier sources win on a name clash and pages are walked recursively", () 
     { root: repo },
   ]);
   const byName = Object.fromEntries(found.map((q) => [q.name, q]));
-  expect(byName.events_daily.sql).toContain("panel");
+  expect(byName.events_daily.sql).toContain("repo");
   expect(byName.events_daily.source).toBe("queries/events_daily.sql");
   expect(byName.agent_usage.sql).toContain("agent");
   expect(byName.product_kpi.sql).toContain("kpi");
