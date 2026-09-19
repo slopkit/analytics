@@ -1,3 +1,3 @@
 FROM metrics
-SELECT name, time, value, unit
-ORDER BY time
+SELECT name, time, value, unit, attributes
+ORDER BY time DESC

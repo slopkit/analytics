@@ -108,13 +108,13 @@ export async function inferEvents(
   const days = await lastDays(connection);
   const reader = await connection.runAndReadAll(`
     SELECT
-      event,
+      coalesce(nullif(event, ''), type) AS event,
       variant_typeof(properties) AS vt,
       timestamp,
-      count(*) OVER (PARTITION BY event) AS n,
-      max(timestamp) OVER (PARTITION BY event) AS last_seen
+      count(*) OVER (PARTITION BY coalesce(nullif(event, ''), type)) AS n,
+      max(timestamp) OVER (PARTITION BY coalesce(nullif(event, ''), type)) AS last_seen
     FROM events
-    WHERE event IS NOT NULL
+    WHERE coalesce(nullif(event, ''), type) IS NOT NULL
   `);
   const used = new Map<string, Set<string>>();
   const counts = new Map<string, number>();
@@ -134,9 +134,9 @@ export async function inferEvents(
   }
 
   const seriesReader = await connection.runAndReadAll(`
-    SELECT event, date_trunc('day', timestamp)::DATE AS day, count(*) AS n
+    SELECT coalesce(nullif(event, ''), type) AS event, date_trunc('day', timestamp)::DATE AS day, count(*) AS n
     FROM events
-    WHERE event IS NOT NULL
+    WHERE coalesce(nullif(event, ''), type) IS NOT NULL
       AND timestamp >= current_date - INTERVAL 13 DAY
     GROUP BY ALL
   `);

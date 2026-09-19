@@ -28,6 +28,7 @@ async function withInferDb(fn: (connection: DuckDBConnection) => Promise<void>) 
   await db.connection.run(`
     CREATE TABLE events (
       event VARCHAR,
+      type VARCHAR,
       timestamp TIMESTAMP,
       properties VARIANT
     );
@@ -49,8 +50,8 @@ test("inferEvents marks used vs promoted fields and fills a 14-day series", asyn
   await withInferDb(async (connection) => {
     await connection.run(`
       INSERT INTO events VALUES
-        ('Signed Up', now() - INTERVAL 1 DAY, '{"plan":"pro","email":"a@b.c"}'::JSON::VARIANT),
-        ('Signed Up', now(), '{"plan":"free"}'::JSON::VARIANT);
+        ('Signed Up', 'track', now() - INTERVAL 1 DAY, '{"plan":"pro","email":"a@b.c"}'::JSON::VARIANT),
+        ('Signed Up', 'track', now(), '{"plan":"free"}'::JSON::VARIANT);
     `);
     const catalog = new Map([
       ["Signed Up", "STRUCT(\n  plan VARCHAR,\n  source VARCHAR\n)"],
@@ -74,6 +75,24 @@ test("inferEvents marks used vs promoted fields and fills a 14-day series", asyn
     expect(legacy.series.every((p) => p.n === 0)).toBe(true);
     expect(legacy.fields).toEqual([
       { key: "token", type: "VARCHAR", used: false, promoted: true },
+    ]);
+  });
+});
+
+test("inferEvents names Segment page rows by type when event is null", async () => {
+  await withInferDb(async (connection) => {
+    await connection.run(`
+      INSERT INTO events (event, type, timestamp, properties) VALUES
+        (NULL, 'page', now(), '{"path":"/","title":"Home"}'::JSON::VARIANT),
+        ('Click', 'track', now(), '{"path":"/"}'::JSON::VARIANT);
+    `);
+    const rows = await inferEvents(connection);
+    expect(rows.map((r) => r.event)).toEqual(["Click", "page"]);
+    const page = rows.find((r) => r.event === "page")!;
+    expect(page.count).toBe(1);
+    expect(page.fields).toEqual([
+      { key: "path", type: "VARCHAR", used: true, promoted: false },
+      { key: "title", type: "VARCHAR", used: true, promoted: false },
     ]);
   });
 });

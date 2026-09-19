@@ -37,7 +37,7 @@ The `@slopkit/web-analytics` browser package. It wraps the SDK, keeps identity i
 _Avoid_: embeddable client, analytics.js, SDK (unless you mean `@slopkit/analytics`)
 
 **Event**:
-A Segment-shaped HTTP JSON record (`identify`, `track`, and the rest) stored as a row. Semi-structured fields (`properties`, `traits`, `context`) are DuckDB `VARIANT`. Apps send it over HTTP, never over Quack or the Appender.
+A Segment-shaped HTTP JSON record (`identify`, `track`, and the rest) stored as a row. Semi-structured fields (`properties`, `traits`, `context`) are DuckDB `VARIANT`. Apps send it over HTTP, never over Quack or the Appender. A Segment `page` row leaves `event` null; infer and system queries name that row by `type`.
 _Avoid_: span, log, metric, observation
 
 **Metric**:
@@ -73,5 +73,5 @@ Named query results as tables in a panel-owned DuckDB file, exported to parquet 
 _Avoid_: source refresh, Evidence sources, snapshot (except the `snapshot` table-prefix we rejected)
 
 **Infer explorer**:
-A generic page that lists event and metric names and object keys from `VARIANT` columns, and can write one catalog file per name.
+A generic page that lists event and metric names and object keys from `VARIANT` columns, and can write one catalog file per name. `page` rows appear under the name `page`.
 _Avoid_: auto-schema, tracking plan sync

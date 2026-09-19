@@ -36,12 +36,12 @@ title: Metrics
 ## Recent points
 
 <DataTable
-  query="metrics_values"
-  limit={40}
+  query="metrics_log"
   columns={[
     { key: "name", label: "Name" },
     { key: "time", label: "When", mono: true },
     { key: "value", label: "Value" },
     { key: "unit", label: "Unit" },
+    { key: "attributes", label: "Attributes", mono: true },
   ]}
 />

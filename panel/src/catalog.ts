@@ -43,7 +43,7 @@ export async function applyCatalogViews(connection: DuckDBConnection, catalog: C
       CREATE OR REPLACE TEMP VIEW ${view} AS
       SELECT * EXCLUDE (properties), properties::${structSql} AS properties
       FROM events
-      WHERE event = '${name.replace(/'/g, "''")}'
+      WHERE coalesce(nullif(event, ''), type) = '${name.replace(/'/g, "''")}'
     `);
   }
   for (const [name, structSql] of catalog.metrics) {
