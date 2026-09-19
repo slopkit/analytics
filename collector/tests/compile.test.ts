@@ -1,0 +1,63 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, test } from "bun:test";
+import {
+  COLLECTOR_COMPILE_IDS,
+  collectorArtifactName,
+  collectorBindingId,
+  collectorCompileArgv,
+  collectorRuntimeFiles,
+  packCollectorRuntime,
+} from "../src/compile";
+
+describe("collector compile matrix", () => {
+  test("publishes linux and macOS targets", () => {
+    expect(COLLECTOR_COMPILE_IDS).toEqual([
+      "linux-x64",
+      "linux-arm64",
+      "darwin-arm64",
+      "darwin-x64",
+    ]);
+  });
+
+  test("names artifacts the way rig install.sh downloads them", () => {
+    expect(collectorArtifactName("linux-x64")).toBe("rig-analytics-collector-linux-x64");
+    expect(collectorArtifactName("darwin-arm64")).toBe(
+      "rig-analytics-collector-darwin-arm64",
+    );
+  });
+
+  test("uses official Bun targets and the matching DuckDB binding", () => {
+    expect(collectorCompileArgv("linux-x64", "/tmp/out")).toEqual([
+      "bun",
+      "build",
+      "--compile",
+      "--target=bun-linux-x64-baseline",
+      "--outfile=/tmp/out/rig-analytics-collector-linux-x64",
+      "collector/src/main.ts",
+    ]);
+    expect(collectorBindingId("linux-x64")).toBe("linux-x64");
+    expect(collectorBindingId("linux-arm64")).toBe("linux-arm64");
+    expect(collectorBindingId("darwin-arm64")).toBe("darwin-arm64");
+    expect(collectorBindingId("darwin-x64")).toBe("darwin-x64");
+    expect(collectorRuntimeFiles("linux-x64")).toEqual(["duckdb.node", "libduckdb.so"]);
+    expect(collectorRuntimeFiles("darwin-arm64")).toEqual([
+      "duckdb.node",
+      "libduckdb.dylib",
+    ]);
+  });
+
+  test("packs the DuckDB binding files into a runtime tarball", () => {
+    const binding = mkdtempSync(join(tmpdir(), "pa-bind-"));
+    writeFileSync(join(binding, "duckdb.node"), "node");
+    writeFileSync(join(binding, "libduckdb.so"), "so");
+    const outDir = mkdtempSync(join(tmpdir(), "pa-out-"));
+    const archive = packCollectorRuntime("linux-x64", outDir, binding);
+    expect(archive).toBe(join(outDir, "rig-analytics-collector-linux-x64.runtime.tar.gz"));
+    const unpacked = join(outDir, "unpacked");
+    mkdirSync(unpacked);
+    expect(Bun.spawnSync(["tar", "-xzf", archive, "-C", unpacked]).exitCode).toBe(0);
+    expect(Bun.file(join(unpacked, "libduckdb.so")).size).toBeGreaterThan(0);
+  });
+});

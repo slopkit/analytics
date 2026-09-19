@@ -7,6 +7,71 @@ include:
 stages:
   - deploy
 
+.publish_collector_bun:
+  tags:
+    - nix
+  before_script:
+    - |
+      set -euo pipefail
+      if ! command -v nix >/dev/null 2>&1; then
+        echo "ERROR: nix is required to prepare bun on this runner"
+        exit 1
+      fi
+      unzip_bin="$(nix-build --no-out-link -E 'with import <nixpkgs> {}; unzip')"
+      patchelf_bin="$(nix-build --no-out-link -E 'with import <nixpkgs> {}; patchelf')"
+      tar_bin="$(nix-build --no-out-link -E 'with import <nixpkgs> {}; gnutar')"
+      gzip_bin="$(nix-build --no-out-link -E 'with import <nixpkgs> {}; gzip')"
+      gcc_lib="$(nix-build --no-out-link -E 'with import <nixpkgs> {}; stdenv.cc.cc.lib')/lib"
+      export PATH="$unzip_bin/bin:$patchelf_bin/bin:$tar_bin/bin:$gzip_bin/bin:$PATH"
+      export BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
+      export PATH="$BUN_INSTALL/bin:$PATH"
+      if bun --version 2>/dev/null | grep -qx '1.4.0'; then
+        echo "reusing bun 1.4.0 at $BUN_INSTALL"
+      else
+        rm -rf "$BUN_INSTALL"
+        curl -fsSL https://bun.sh/install | bash -s bun-v1.4.0
+        bun_bin="$BUN_INSTALL/bin/bun"
+        interp="$(patchelf --print-interpreter "$(command -v nix)")"
+        patchelf --set-interpreter "$interp" --set-rpath "$gcc_lib:$(dirname "$interp")" "$bun_bin"
+      fi
+      bun --version
+      bun install --frozen-lockfile --os '*' --cpu '*'
+
+publish-collector:
+  extends: .publish_collector_bun
+  stage: deploy
+  needs: []
+  script:
+    - bun run compile:collector
+    - |
+      set -euo pipefail
+      tags=("${CI_COMMIT_SHORT_SHA}" latest)
+      for bin in \
+        rig-analytics-collector-linux-x64 \
+        rig-analytics-collector-linux-arm64 \
+        rig-analytics-collector-darwin-arm64 \
+        rig-analytics-collector-darwin-x64 \
+        rig-analytics-collector-linux-x64.runtime.tar.gz \
+        rig-analytics-collector-linux-arm64.runtime.tar.gz \
+        rig-analytics-collector-darwin-arm64.runtime.tar.gz \
+        rig-analytics-collector-darwin-x64.runtime.tar.gz; do
+        if [ ! -f "dist/${bin}" ]; then
+          echo "ERROR: missing ${bin}"
+          exit 1
+        fi
+        for tag in "${tags[@]}"; do
+          url="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/collector/${tag}/${bin}"
+          echo "uploading ${bin} → ${tag}"
+          curl --fail --show-error \
+            --retry 5 --retry-delay 5 --retry-all-errors \
+            --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+            --upload-file "dist/${bin}" \
+            "$url"
+        done
+      done
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
 publish_panel:
   extends: .push:ci-before
   stage: deploy

@@ -8,6 +8,7 @@
     "panel": "bash scripts/with-libstdcxx bun run panel/src/main.ts",
     "panel:dev": "PANEL_DEV=1 bash scripts/with-libstdcxx bun run panel/src/main.ts",
     "panel:preview": "bun run panel/src/preview.ts",
-    "seed": "bun run samples/demo/seed.ts"
+    "seed": "bun run samples/demo/seed.ts",
+    "compile:collector": "bun run ./scripts/compile-collector.ts"
   }
 }
