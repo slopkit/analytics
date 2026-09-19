@@ -8,6 +8,7 @@ import { parseThinMetrics } from "./metrics_fill";
 import { resolveInstance } from "./instance";
 import { proxyQuack, shouldProxyQuack } from "./quack";
 import { ensureInstanceSchema } from "./schemas";
+import { readSdkJs } from "./sdk_js";
 import { parseEvent, validateBodySize } from "./validate";
 
 const TYPE_BY_PATH: Record<string, string> = {
@@ -86,6 +87,14 @@ export function startCollectorHttp(
       }
       if (req.method === "GET" && url.pathname === "/health") {
         return withCors(new Response("ok"), url.pathname);
+      }
+      if (req.method === "GET" && url.pathname === "/sdk.js") {
+        return new Response(readSdkJs(), {
+          headers: {
+            "content-type": "application/javascript; charset=utf-8",
+            "cache-control": "no-cache",
+          },
+        });
       }
       if (shouldProxyQuack(url.pathname, cfg.quackProxy)) {
         return proxyQuack(req, cfg.quackUri, {

@@ -1,7 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  packRatRuntime,
   RAT_COMPILE_IDS,
   ratArtifactName,
   ratCompileArgv,
@@ -44,6 +53,33 @@ describe("rat compile matrix", () => {
       for (const file of collectorRuntimeFiles(id)) {
         expect(existsSync(join(dir, file))).toBe(true);
       }
+    }
+  });
+
+  test("packs the web analytics SDK into the rat runtime", () => {
+    const root = mkdtempSync(join(tmpdir(), "rat-compile-"));
+    const outDir = join(root, "out");
+    const bindingDir = join(root, "bindings");
+    try {
+      mkdirSync(join(root, "template"), { recursive: true });
+      writeFileSync(join(root, "template", "README.md"), "template");
+      mkdirSync(join(root, "packages/web-analytics/dist"), { recursive: true });
+      writeFileSync(
+        join(root, "packages/web-analytics/dist/sdk.js"),
+        "globalThis.slopkit = { init() {} };",
+      );
+      mkdirSync(bindingDir, { recursive: true });
+      for (const file of collectorRuntimeFiles("linux-x64")) {
+        writeFileSync(join(bindingDir, file), file);
+      }
+
+      packRatRuntime("linux-x64", outDir, root, bindingDir);
+
+      expect(
+        readFileSync(join(outDir, "rat-linux-x64.runtime/sdk.js"), "utf8"),
+      ).toContain("slopkit");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });

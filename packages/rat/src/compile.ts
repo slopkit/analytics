@@ -61,6 +61,13 @@ export function packRatRuntime(
     cpSync(src, join(runtimeDir, file));
   }
   cpSync(join(cwd, "template"), join(runtimeDir, "template"), { recursive: true });
+  const sdk = join(cwd, "packages/web-analytics/dist/sdk.js");
+  if (!existsSync(sdk)) {
+    throw new Error(
+      "missing packages/web-analytics/dist/sdk.js; build @slopkit/web-analytics",
+    );
+  }
+  cpSync(sdk, join(runtimeDir, "sdk.js"));
   const archive = `${runtimeDir}.tar.gz`;
   const tar = Bun.spawnSync(["tar", "-czf", archive, "-C", runtimeDir, "."]);
   if (tar.exitCode !== 0) {

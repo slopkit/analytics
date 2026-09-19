@@ -10,6 +10,12 @@ const requested = process.argv.includes("--target")
   ? ([process.argv[process.argv.indexOf("--target") + 1]!] as RatCompileId[])
   : RAT_COMPILE_IDS;
 
+const build = Bun.spawnSync(
+  ["bun", "run", "--filter", "@slopkit/web-analytics", "build"],
+  { cwd: ROOT },
+);
+if (build.exitCode !== 0) throw new Error(String(build.stderr));
+
 for (const path of compileRats(outDir, requested, ROOT)) {
   console.log(path);
 }
