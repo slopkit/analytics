@@ -1,5 +1,6 @@
 import { authorizationHeader } from "./auth";
 import { jsonByteLength, packChunks } from "./chunk";
+import { bindPageLifecycle } from "./lifecycle";
 export {
   LOCAL_COLLECTOR,
   SINGLE_ITEM_MAX_BYTES,
@@ -34,7 +35,7 @@ export function createAnalytics(opts: AnalyticsOptions) {
   const host = trimHost(opts.host);
   const fetchImpl = opts.fetchImpl ?? fetch;
   const flushIntervalMs = opts.flushIntervalMs ?? 1000;
-  void flushIntervalMs;
+  const keepalive = typeof document !== "undefined";
   let queue: Queued[] = [];
 
   function enqueue(kind: Kind, body: Record<string, unknown>) {
@@ -52,6 +53,11 @@ export function createAnalytics(opts: AnalyticsOptions) {
     return (body: EventCall) => enqueue("event", { ...body, type });
   }
 
+  let flush: () => Promise<void>;
+  const flushQuiet = () => {
+    void flush().catch(() => {});
+  };
+
   async function post(path: string, body: unknown) {
     const headers: Record<string, string> = {
       "content-type": "application/json",
@@ -61,6 +67,7 @@ export function createAnalytics(opts: AnalyticsOptions) {
       method: "POST",
       headers,
       body: JSON.stringify(body),
+      keepalive,
     });
   }
 
@@ -87,10 +94,23 @@ export function createAnalytics(opts: AnalyticsOptions) {
 
   let tail: Promise<void> = Promise.resolve();
 
-  function flush(): Promise<void> {
+  function runFlush(): Promise<void> {
     const run = tail.then(() => flushOnce());
     tail = run.catch(() => {});
     return run;
+  }
+  flush = runFlush;
+
+  let timer: ReturnType<typeof setInterval> | undefined;
+  if (flushIntervalMs > 0) {
+    timer = setInterval(flushQuiet, flushIntervalMs);
+    timer.unref?.();
+  }
+  const unbindPage = bindPageLifecycle(flushQuiet);
+
+  function close() {
+    if (timer) clearInterval(timer);
+    unbindPage();
   }
 
   async function flushOnce() {
@@ -146,6 +166,6 @@ export function createAnalytics(opts: AnalyticsOptions) {
       },
     },
     flush,
-    close() {},
+    close,
   };
 }

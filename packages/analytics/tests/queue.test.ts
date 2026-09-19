@@ -208,4 +208,26 @@ describe("createAnalytics flush errors", () => {
     expect(batchCalls).toBe(1);
     analytics.close();
   });
+
+  test("browser flush sets keepalive", async () => {
+    const prev = globalThis.document;
+    globalThis.document = {
+      addEventListener() {},
+      removeEventListener() {},
+    } as unknown as Document;
+    let keepalive: boolean | undefined;
+    const analytics = createAnalytics({
+      host: "http://collector.test",
+      flushIntervalMs: 0,
+      fetchImpl: async (_input, init) => {
+        keepalive = Boolean(init?.keepalive);
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      },
+    });
+    analytics.events.track({ event: "E", userId: "u1" });
+    await analytics.flush();
+    analytics.close();
+    expect(keepalive).toBe(true);
+    globalThis.document = prev;
+  });
 });
