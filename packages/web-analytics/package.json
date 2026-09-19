@@ -1,0 +1,30 @@
+{
+  "name": "@slopkit/web-analytics",
+  "version": "0.1.0",
+  "description": "Browser analytics that wraps @slopkit/analytics",
+  "type": "module",
+  "license": "EUPL-1.2",
+  "files": ["dist"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "rm -rf dist && bun build src/index.ts --outfile dist/index.js --target=browser --format=esm --quiet && bun build src/iife.ts --outfile dist/sdk.js --target=browser --format=iife --quiet && bun x tsc -p tsconfig.json",
+    "prepack": "bun run build"
+  },
+  "engines": { "node": ">=18" },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://gitlab.techtailors.net/api/v4/projects/slopkit%2Fanalytics/packages/npm/"
+  },
+  "dependencies": {
+    "@slopkit/analytics": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.2"
+  }
+}
