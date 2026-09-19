@@ -50,3 +50,25 @@ Result: browser bundles built and TypeScript compilation passed.
 - `close()` checks client ownership before unbinding, preserving the stale-client safety behavior.
 - Scroll steps are reset by the existing page lifecycle callback.
 - The changes are limited to Task 4 files and its tests.
+
+## Fix report: SPA engagement reset
+
+Changed `bindEngagement` to expose a page-reset callback. The existing `bindPage`
+callback now resets both scroll steps and the engagement start time, so a
+`pagehide` after an SPA navigation records only the current page's visible
+time.
+
+Added the covering test:
+
+- Start page A at time 1000.
+- Navigate with `history.pushState` at time 1800.
+- Hide page B at time 2300.
+- Assert `web.engagement.ms` is `500`, not the cross-page `1300`.
+
+Command:
+
+```text
+bash scripts/with-libstdcxx bun test packages/web-analytics
+```
+
+Output: 20 passed, 0 failed; 41 expectations.

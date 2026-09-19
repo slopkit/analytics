@@ -4,12 +4,19 @@ type MetricClient = {
   };
 };
 
-export function bindEngagement(client: MetricClient): () => void {
+export function bindEngagement(
+  client: MetricClient,
+  onReset?: (reset: () => void) => void,
+): () => void {
   if (typeof document === "undefined" || typeof window === "undefined") {
     return () => {};
   }
   let active = true;
   let visibleAt: number | undefined = Date.now();
+  const reset = () => {
+    visibleAt = document.visibilityState === "visible" ? Date.now() : undefined;
+  };
+  onReset?.(reset);
   const record = () => {
     try {
       if (!active || visibleAt === undefined) return;

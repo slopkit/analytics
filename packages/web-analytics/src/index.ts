@@ -41,16 +41,20 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
     fetchImpl: opts.fetchImpl,
   }), identity);
   let resetScroll = () => {};
+  let resetEngagement = () => {};
   const unbindPage = bindPage(current, () => {
     identity.touchSession();
     resetScroll();
+    resetEngagement();
   });
   const unbindVitals = bindVitals(current);
   const unbindNavigation = bindNavigation(current);
   const unbindScroll = bindScroll(current, (reset) => {
     resetScroll = reset;
   });
-  const unbindEngagement = bindEngagement(current);
+  const unbindEngagement = bindEngagement(current, (reset) => {
+    resetEngagement = reset;
+  });
   const client = current;
   const innerClose = current.close;
   current.close = () => {

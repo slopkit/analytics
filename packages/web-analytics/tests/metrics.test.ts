@@ -132,6 +132,29 @@ test("engagement records visible ms on hide", async () => {
   );
 });
 
+test("engagement timing resets after an SPA page change", async () => {
+  const fetchCalls: Array<{ body?: string }> = [];
+  let now = 1000;
+  const originalDateNow = Date.now;
+  Date.now = () => now;
+  const client = await start(fetchCalls);
+
+  now = 1800;
+  history.pushState({}, "", "/next");
+  now = 2300;
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    value: "hidden",
+  });
+  dispatch(documentListeners, "visibilitychange");
+  await client.flush();
+  Date.now = originalDateNow;
+
+  expect(postedMetrics(fetchCalls)).toContainEqual(
+    expect.objectContaining({ name: "web.engagement.ms", value: 500, unit: "ms" }),
+  );
+});
+
 test("vitals record the first LCP entry", async () => {
   const fetchCalls: Array<{ body?: string }> = [];
   let callback: ((list: { getEntries(): PerformanceEntry[] }) => void) | undefined;
