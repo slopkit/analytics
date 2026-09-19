@@ -1,7 +1,9 @@
 {
   "name": "@slopkit/analytics",
   "version": "0.1.0",
+  "description": "HTTP client for SlopKit product analytics events and metrics",
   "type": "module",
+  "license": "EUPL-1.2",
   "files": ["dist"],
   "exports": {
     ".": {
@@ -13,6 +15,9 @@
   "scripts": {
     "build": "rm -rf dist && bun build src/index.ts --outfile dist/index.js --target=node --format=esm --quiet && bun x tsc -p tsconfig.json",
     "prepack": "bun run build"
+  },
+  "engines": {
+    "node": ">=18"
   },
   "publishConfig": {
     "access": "public",

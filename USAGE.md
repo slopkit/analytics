@@ -92,6 +92,16 @@ init({
 
 Use the write key when connecting to a hosted collector.
 
+Install from the GitLab npm registry (`slopkit/analytics`):
+
+```
+@slopkit:registry=https://gitlab.techtailors.net/api/v4/projects/slopkit%2Fanalytics/packages/npm/
+```
+
+```bash
+npm i @slopkit/analytics
+```
+
 A 200 body is `{"success":true}`.
 
 After ingest, refresh caches. This returns HTTP 204 with an empty body. The collector also POSTs the writer instance and root URLs from `COLLECTOR_PANEL_NOTIFY_URLS` when a request resolves at least one row, including a deduplicated retry.
@@ -104,7 +114,7 @@ curl -sS -X POST http://127.0.0.1:7411/internal/notify
 
 - http://127.0.0.1:7411/ — hub (Events, Metrics, Infer, Cache, Reports tiles), or `pages/root.mdx` when that file exists.
 - http://127.0.0.1:7411/events — generic event counts from `cache.events_counts`.
-- http://127.0.0.1:7411/metrics — generic metric values from `cache.metrics_values`.
+- http://127.0.0.1:7411/metrics — recent metric points from `cache.metrics_log`.
 - http://127.0.0.1:7411/infer — infer explorer. Lists event/metric names and VARIANT keys. Promote writes `catalog/events/<name>.struct` or `catalog/metrics/<name>.struct`.
 - http://127.0.0.1:7411/cache — named query cache.
 - http://127.0.0.1:7411/p — product reports from the panel repo (`pages/**/*.mdx`).
