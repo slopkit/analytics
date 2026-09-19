@@ -1,6 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { withErrorBoundary } from "./ErrorBoundary";
 
+type RepoCommit = {
+  sha: string;
+  date: string;
+  title: string;
+};
+
+type RepoStatus = {
+  local: RepoCommit | null;
+  remote: RepoCommit | null;
+  behind: boolean;
+};
+
 type CacheRow = {
   name: string;
   generation: number;
@@ -18,10 +30,31 @@ function when(iso: string | null | undefined) {
   return Number.isNaN(t) ? iso : new Date(t).toLocaleString();
 }
 
+function commitLine(commit: RepoCommit | null, empty: string) {
+  if (!commit) return empty;
+  const short = commit.sha.slice(0, 8);
+  const when = (() => {
+    const t = Date.parse(commit.date);
+    return Number.isNaN(t) ? commit.date : new Date(t).toLocaleString();
+  })();
+  return `${short} · ${when} · ${commit.title}`;
+}
+
 function CacheListView() {
   const [rows, setRows] = useState<CacheRow[] | null>(null);
+  const [repo, setRepo] = useState<RepoStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+
+  const loadRepo = useCallback(() => {
+    fetch("/api/repo")
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`repo ${res.status}`);
+        return res.json() as Promise<RepoStatus>;
+      })
+      .then(setRepo)
+      .catch((err: Error) => setError(err.message));
+  }, []);
 
   const load = useCallback(() => {
     fetch("/cache/index.json")
@@ -38,7 +71,8 @@ function CacheListView() {
 
   useEffect(() => {
     load();
-  }, [load]);
+    loadRepo();
+  }, [load, loadRepo]);
 
   async function run(path: string, key: string) {
     setBusy(key);
@@ -54,8 +88,41 @@ function CacheListView() {
     }
   }
 
+  async function pullRepo() {
+    setBusy("repo");
+    try {
+      const res = await fetch("/api/repo/pull", { method: "POST" });
+      if (!res.ok) throw new Error(await res.text());
+      const next = (await res.json()) as RepoStatus;
+      const changed = repo?.local?.sha && next.local?.sha && repo.local.sha !== next.local.sha;
+      setRepo(next);
+      setError(null);
+      if (changed) window.location.reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
     <section className="infer-block">
+      <div className="repo-status">
+        <p>
+          <span className="stat-k">This clone</span>
+          <span className="mono">{commitLine(repo?.local ?? null, "no git repo")}</span>
+        </p>
+        <p>
+          <span className="stat-k">Origin</span>
+          <span className="mono">{commitLine(repo?.remote ?? null, "unknown")}</span>
+        </p>
+        <p>
+          <button type="button" className="btn-quiet" disabled={busy !== null} onClick={() => void pullRepo()}>
+            {busy === "repo" ? "Pulling…" : "Pull"}
+          </button>
+          {repo?.behind ? <span className="mute"> Origin is ahead.</span> : null}
+        </p>
+      </div>
       <p>
         <button
           type="button"

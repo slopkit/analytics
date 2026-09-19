@@ -36,16 +36,55 @@ export function repoHead(repo: string): string | undefined {
   return result.ok ? result.stdout : undefined;
 }
 
-function rebaseOrigin(repo: string, url: string, branch: string): EnsurePanelRepoResult {
+export type RepoCommit = {
+  sha: string;
+  date: string;
+  title: string;
+};
+
+export function repoCommit(repo: string, rev = "HEAD"): RepoCommit | undefined {
+  const result = git(["log", "-1", "--format=%H%x09%cI%x09%s", rev], repo);
+  if (!result.ok || !result.stdout) return;
+  const [sha, date, title] = result.stdout.split("\t");
+  if (!sha || !date) return;
+  return { sha, date, title: title ?? "" };
+}
+
+function pointOrigin(repo: string, url: string): { ok: true } | { ok: false; message: string } {
   const origin = git(["remote", "get-url", "origin"], repo);
   if (!origin.ok) {
     const added = git(["remote", "add", "origin", url], repo);
     if (!added.ok) return { ok: false, message: added.stderr || added.stdout };
-  } else if (origin.stdout !== url) {
-    git(["remote", "set-url", "origin", url], repo);
+    return { ok: true };
   }
+  if (origin.stdout !== url) git(["remote", "set-url", "origin", url], repo);
+  return { ok: true };
+}
+
+function fetchOrigin(repo: string, url: string, branch: string): { ok: true } | { ok: false; message: string } {
+  const pointed = pointOrigin(repo, url);
+  if (!pointed.ok) return pointed;
   const fetch = git(["fetch", "origin", branch], repo);
   if (!fetch.ok) return { ok: false, message: fetch.stderr || fetch.stdout };
+  return { ok: true };
+}
+
+export type RepoStatus = {
+  local: RepoCommit | null;
+  remote: RepoCommit | null;
+  behind: boolean;
+};
+
+export function panelRepoStatus(repo: string, url: string, branch: string): RepoStatus {
+  if (url && hasGit(repo)) fetchOrigin(repo, url, branch);
+  const local = hasGit(repo) ? (repoCommit(repo) ?? null) : null;
+  const remote = url && hasGit(repo) ? (repoCommit(repo, `origin/${branch}`) ?? null) : null;
+  return { local, remote, behind: Boolean(local && remote && local.sha !== remote.sha) };
+}
+
+function rebaseOrigin(repo: string, url: string, branch: string): EnsurePanelRepoResult {
+  const fetch = fetchOrigin(repo, url, branch);
+  if (!fetch.ok) return { ok: false, message: fetch.message };
   const rebase = git(["rebase", `origin/${branch}`], repo);
   if (rebase.ok) return { ok: true, repo };
   const names = git(["diff", "--name-only", "--diff-filter=U"], repo);

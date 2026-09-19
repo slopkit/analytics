@@ -11,9 +11,10 @@ import {
 } from "./cache";
 import type { PanelConfig } from "./config";
 import { applyHouseMacros, reattachCollector, type PanelDb } from "./db";
+import { ensurePanelRepo, panelRepoStatus, repoHead } from "./git";
 import { inferEvents, inferMetrics, promoteEvent, promoteMetric } from "./infer";
 import { discoverQueries } from "./queries";
-import { distResponse } from "./ui_dist";
+import { buildPanelUi, distResponse, existingPanelDist } from "./ui_dist";
 import { viteAsset, vitePage } from "./vite";
 
 export type PanelState = {
@@ -91,11 +92,32 @@ function jsonSafe(value: unknown): unknown {
 
 export type PanelUi = { vite: ViteDevServer } | { dist: string };
 
+type PanelBoot = { state: PanelState; ui: PanelUi };
+
+async function pullPanelRepo(boot: PanelBoot): Promise<Response> {
+  const { cfg } = boot.state;
+  if (cfg.repoUrl) {
+    const ensured = await ensurePanelRepo(cfg.repoRoot, cfg.repoUrl, cfg.repoBranch);
+    if (!ensured.ok) {
+      const message =
+        "conflicts" in ensured ? `rebase conflict: ${ensured.conflicts.join(", ")}` : ensured.message;
+      return new Response(message, { status: 500 });
+    }
+    if ("dist" in boot.ui && existingPanelDist(boot.ui.dist)) {
+      const head = repoHead(cfg.repoRoot);
+      if (!existingPanelDist(boot.ui.dist, head)) {
+        boot.ui = { dist: await buildPanelUi(cfg.repoRoot, boot.ui.dist) };
+      }
+    }
+  }
+  return Response.json(panelRepoStatus(cfg.repoRoot, cfg.repoUrl, cfg.repoBranch));
+}
+
 export function startPanelHttp(
   bind: Pick<PanelConfig, "httpHost" | "httpPort">,
-  boot: Promise<{ state: PanelState; ui: PanelUi }>,
+  boot: Promise<PanelBoot>,
 ): { url: string; stop(): void } {
-  let ready: { state: PanelState; ui: PanelUi } | undefined;
+  let ready: PanelBoot | undefined;
   let error: Error | undefined;
   void boot.then((value) => {
     ready = value;
@@ -112,7 +134,7 @@ export function startPanelHttp(
       }
       if (error) return new Response(error.message, { status: 500 });
       if (!ready) return new Response("starting", { status: 503 });
-      return panelFetch(ready.state, ready.ui, req, url);
+      return panelFetch(ready, req, url);
     },
   });
   return {
@@ -123,7 +145,8 @@ export function startPanelHttp(
   };
 }
 
-async function panelFetch(state: PanelState, ui: PanelUi, req: Request, url: URL): Promise<Response> {
+async function panelFetch(boot: PanelBoot, req: Request, url: URL): Promise<Response> {
+      const { state, ui } = boot;
       if (url.pathname.startsWith("/v1/")) {
         const dest = `${state.cfg.collectorUrl}${url.pathname}${url.search}`;
         return fetch(dest, {
@@ -135,6 +158,15 @@ async function panelFetch(state: PanelState, ui: PanelUi, req: Request, url: URL
       if (req.method === "POST" && url.pathname === "/internal/notify") {
         await refresh(state);
         return new Response(null, { status: 204 });
+      }
+      if (req.method === "GET" && url.pathname === "/api/repo") {
+        return Response.json(panelRepoStatus(state.cfg.repoRoot, state.cfg.repoUrl, state.cfg.repoBranch));
+      }
+      if (
+        req.method === "POST" &&
+        (url.pathname === "/api/repo/pull" || url.pathname === "/internal/repo-pull")
+      ) {
+        return pullPanelRepo(boot);
       }
       if (url.pathname === "/api/infer") {
         const catalog = loadCatalog(state.cfg.repoRoot);

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ensurePanelRepo } from "../src/git";
+import { ensurePanelRepo, panelRepoStatus } from "../src/git";
 
 function git(args: string[], cwd: string) {
   const result = Bun.spawnSync(["git", ...args], {
@@ -80,4 +80,21 @@ describe("ensurePanelRepo", () => {
     if (result.ok) throw new Error("expected conflict");
     expect("conflicts" in result && result.conflicts).toContain("pages/index.mdx");
   });
+});
+
+test("panelRepoStatus compares local HEAD to origin after fetch", async () => {
+  const remote = initRemote("panel-status");
+  const dest = join(mkdtempSync(join(tmpdir(), "panel-status-clone-")), "repo");
+  expect(await ensurePanelRepo(dest, remote, "main")).toEqual({ ok: true, repo: dest });
+  const first = panelRepoStatus(dest, remote, "main");
+  expect(first.behind).toBe(false);
+  expect(first.local?.sha).toBe(first.remote?.sha);
+  expect(first.local?.title).toBe("init");
+  writeFileSync(join(remote, "pages", "index.mdx"), "# later\n");
+  git(["add", "pages/index.mdx"], remote);
+  git(["-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-m", "later"], remote);
+  const stale = panelRepoStatus(dest, remote, "main");
+  expect(stale.behind).toBe(true);
+  expect(stale.remote?.title).toBe("later");
+  expect(stale.local?.title).toBe("init");
 });

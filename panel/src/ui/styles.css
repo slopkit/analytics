@@ -103,6 +103,16 @@ tr:last-child td { border-bottom: 0; }
   gap: 0.45rem;
   margin: 0 0 1.1rem;
 }
+.repo-status {
+  background: #fffdf8;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0.85rem 1rem;
+  margin: 0 0 1.25rem;
+}
+.repo-status p { margin: 0 0 0.45rem; }
+.repo-status p:last-child { margin-bottom: 0; }
+.repo-status .stat-k { display: block; }
 .infer-block { margin: 0 0 1.6rem; }
 .infer-block h2 { margin-top: 0; }
 .infer-table td { vertical-align: middle; }

@@ -13,6 +13,12 @@ const server = Bun.serve({
     const url = new URL(req.url);
     if (url.pathname === "/health") return new Response("ok");
     if (url.pathname === "/api/infer") return Response.json({ events: [], metrics: [] });
+    if (url.pathname === "/api/repo") {
+      return Response.json({ local: null, remote: null, behind: false });
+    }
+    if (req.method === "POST" && (url.pathname === "/api/repo/pull" || url.pathname === "/internal/repo-pull")) {
+      return Response.json({ local: null, remote: null, behind: false });
+    }
     if (url.pathname === "/cache/index.json") return Response.json([]);
     if (req.method === "POST" && url.pathname.startsWith("/api/cache/refresh")) {
       return Response.json([]);
