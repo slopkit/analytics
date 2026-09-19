@@ -4,7 +4,7 @@ Local collector (Segment-shaped HTTP + OTLP JSON into DuckDB) and a panel that r
 
 ## Run locally
 
-Install the `rat` binary (`curl -fsSL https://analytics.slopkit.dev/install.sh | bash`), then:
+Install the `rat` binary (`curl -fsSL https://rat.slopkit.dev/install.sh | bash`), then:
 
 ```bash
 rat init

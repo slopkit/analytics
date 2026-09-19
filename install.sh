@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install the latest rat collector into ~/.local/bin/rat.
-# Usage: curl -fsSL https://analytics.slopkit.dev/install.sh | bash
+# Usage: curl -fsSL https://rat.slopkit.dev/install.sh | bash
 set -euo pipefail
 
 rat_cli_artifact() {
