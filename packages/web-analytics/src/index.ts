@@ -39,8 +39,10 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
   const unbindPage = bindPage(current, () => {
     identity.touchSession();
   });
+  const client = current;
   const innerClose = current.close;
   current.close = () => {
+    if (current !== client) return;
     unbindPage();
     innerClose();
     current = undefined;
