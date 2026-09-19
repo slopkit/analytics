@@ -1,5 +1,6 @@
 node_modules/
 panel/dist/
+panel/dist-ui/
 *.duckdb
 *.duckdb.wal
 .env

@@ -16,8 +16,10 @@ import { inferEvents, inferMetrics, promoteEvent, promoteMetric } from "./infer"
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { discoverQueries } from "./queries";
+import { loadImportMap, resolvePanelUiRoot, servePanelUi, trySyncPanelUi } from "./panel_ui";
 import { isSpaPath } from "./spa_path";
-import { buildPanelUi, distResponse, existingPanelDist } from "./ui_dist";
+import { panelStubHtml } from "./stub_html";
+import { buildPanelUi, distResponse, existingPanelDist, panelUiDir } from "./ui_dist";
 import { viteAsset, vitePage } from "./vite";
 
 const panelRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -118,6 +120,7 @@ async function pullPanelRepo(boot: PanelBoot): Promise<Response> {
       }
     }
   }
+  await trySyncPanelUi(cfg.panelUiOrigin ?? "", join(cfg.cacheDir, "panel-ui"), cfg.panelUiToken ?? "");
   return Response.json(panelRepoStatus(cfg.repoRoot, cfg.repoUrl, cfg.repoBranch));
 }
 
@@ -226,7 +229,16 @@ async function panelFetch(boot: PanelBoot, req: Request, url: URL): Promise<Resp
         );
         return Response.json(jsonSafe(reader.getRowObjectsJS()));
       }
+      const uiRoot = resolvePanelUiRoot(state.cfg.cacheDir, panelUiDir);
+      if (url.pathname.startsWith("/panel-ui/")) {
+        return servePanelUi(uiRoot, url.pathname);
+      }
       if ("dist" in ui) {
+        if (isSpaPath(url.pathname)) {
+          const map = loadImportMap(uiRoot);
+          if (!map) return new Response("panel-ui missing", { status: 503 });
+          return distResponse(ui.dist, url.pathname, panelStubHtml(map));
+        }
         return distResponse(ui.dist, url.pathname);
       }
       if (isSpaPath(url.pathname)) {

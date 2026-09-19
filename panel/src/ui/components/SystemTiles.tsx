@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { manifest } from "virtual:pages";
 import { childRoutes } from "../../page_map";
+import { usePages } from "../page_loaders";
 import { cacheTileStats, eventsTileStats, inferTileStats } from "../../tile_stats";
 import { useCache } from "./useCache";
 import { Tile } from "./Tile";
@@ -115,6 +115,7 @@ export function CacheTile() {
 }
 
 export function ReportsTile() {
+  const { manifest } = usePages();
   return (
     <Tile href="/p" title="Reports">
       <Stat label="Pages" value={manifest.reports.length} />
@@ -135,6 +136,7 @@ export function HubTiles() {
 }
 
 export function DirectoryTiles({ route }: { route: string }) {
+  const { manifest } = usePages();
   const items = childRoutes(manifest.reports, route);
   if (!items.length) return <p className="mute">No reports</p>;
   return (

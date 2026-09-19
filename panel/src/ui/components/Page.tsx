@@ -1,12 +1,13 @@
 import { MDXProvider } from "@mdx-js/react";
 import { useContext, useEffect, useState, type ComponentType, type ReactNode } from "react";
-import { pages } from "virtual:pages";
 import { resolvePageSrc } from "../../page_map";
 import { IncludeDepth } from "../nav";
+import { usePages } from "../page_loaders";
 import { ErrorBoundary } from "./ErrorBoundary";
 
 export function Page(props: { src: string; components?: Record<string, ComponentType> }) {
   const depth = useContext(IncludeDepth);
+  const { pages } = usePages();
   const route = resolvePageSrc(props.src);
   const [Inner, setInner] = useState<ComponentType | null>(null);
   const [error, setError] = useState<string | null>(null);

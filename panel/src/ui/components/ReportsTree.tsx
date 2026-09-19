@@ -1,18 +1,16 @@
 import { FileTree, useFileTree } from "@pierre/trees/react";
 import { useEffect, useRef } from "react";
-import { manifest } from "virtual:pages";
 import { ancestorDirs } from "../../page_map";
 import { collapseDeepest } from "../../tree_fit";
 import { useNavigate } from "../nav";
+import { usePages } from "../page_loaders";
 import { hrefFromTreePath, reportTreeIcons, reportTreeStyle, treePathFromReportRoute } from "../tree_theme";
-
-const reportFiles = manifest.reports.map((r) => r.file);
 
 export function ReportsTree({ path, locate }: { path: string; locate: number }) {
   const go = useNavigate();
   const goRef = useRef(go);
   goRef.current = go;
-  const files = reportFiles;
+  const files = usePages().manifest.reports.map((r) => r.file);
   const current = treePathFromReportRoute(path, files);
   const { model } = useFileTree({
     paths: files,

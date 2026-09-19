@@ -18,11 +18,12 @@ const MIME: Record<string, string> = {
 };
 
 export const panelDistDir = join(panelRoot, "dist");
+export const panelUiDir = join(panelRoot, "dist-ui");
 const repoStamp = ".repo-rev";
 
 export function existingPanelDist(outDir = panelDistDir, repoRev?: string): string | undefined {
   if (process.env.PANEL_REBUILD === "1") return;
-  if (!existsSync(join(outDir, "index.html"))) return;
+  if (!existsSync(join(outDir, "pages.js"))) return;
   if (repoRev) {
     if (!existsSync(join(outDir, repoStamp))) return;
     if (readFileSync(join(outDir, repoStamp), "utf8").trim() !== repoRev) return;
@@ -30,10 +31,10 @@ export function existingPanelDist(outDir = panelDistDir, repoRev?: string): stri
   return outDir;
 }
 
-export async function buildPanelUi(repo: string, outDir = panelDistDir): Promise<string> {
+export async function buildPanelPages(repo: string, outDir = panelDistDir): Promise<string> {
   process.env.PANEL_REPO_DIR = repo;
   await build({
-    configFile: join(panelRoot, "vite.config.ts"),
+    configFile: join(panelRoot, "vite.pages.config.ts"),
     root: panelRoot,
     mode: "production",
     build: { outDir, emptyOutDir: true },
@@ -43,8 +44,32 @@ export async function buildPanelUi(repo: string, outDir = panelDistDir): Promise
   return outDir;
 }
 
-export function distResponse(root: string, pathname: string): Response {
-  const rel = isSpaPath(pathname) ? "index.html" : pathname.replace(/^\/+/, "");
+export async function buildPanelUi(repo: string, outDir = panelDistDir): Promise<string> {
+  return buildPanelPages(repo, outDir);
+}
+
+export async function buildPanelShell(outDir = panelUiDir): Promise<string> {
+  await build({
+    configFile: join(panelRoot, "vite.ui.config.ts"),
+    root: panelRoot,
+    mode: "production",
+    build: { outDir, emptyOutDir: true },
+  });
+  return outDir;
+}
+
+export function distResponse(root: string, pathname: string, html?: string): Response {
+  if (isSpaPath(pathname)) {
+    if (!html) return new Response("not found", { status: 404 });
+    return new Response(html, {
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "x-content-type-options": "nosniff",
+        "cache-control": "no-store",
+      },
+    });
+  }
+  const rel = pathname.replace(/^\/+/, "");
   if (!rel || rel.includes("\0")) return new Response("not found", { status: 404 });
   const rootAbs = resolve(root);
   const file = resolve(rootAbs, rel);

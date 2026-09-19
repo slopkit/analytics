@@ -1,11 +1,12 @@
 import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { loadPanelConfig, type PanelConfig } from "./config";
 import { bindInstanceCatalog, openPanelDb } from "./db";
 import { ensurePanelRepo, repoHead } from "./git";
 import { readIndex } from "./cache";
 import { refresh, startPanelHttp, type PanelState } from "./http";
-import { buildPanelUi, existingPanelDist, panelDistDir } from "./ui_dist";
+import { loadImportMap, trySyncPanelUi } from "./panel_ui";
+import { buildPanelShell, buildPanelUi, existingPanelDist, panelDistDir, panelUiDir } from "./ui_dist";
 import { startVite } from "./vite";
 
 const cfg = loadPanelConfig(process.env);
@@ -28,6 +29,10 @@ async function bootPanel(cfg: PanelConfig): Promise<{ state: PanelState; ui: { v
     filePath: cfg.collectorDuckdbPath || undefined,
   });
   const state: PanelState = { cfg, db, panelCatalog, entries: readIndex(cfg.cacheDir) };
+  await trySyncPanelUi(cfg.panelUiOrigin ?? "", join(cfg.cacheDir, "panel-ui"), cfg.panelUiToken ?? "");
+  if (process.env.PANEL_DEV !== "1" && !loadImportMap(panelUiDir) && !loadImportMap(join(cfg.cacheDir, "panel-ui"))) {
+    await buildPanelShell();
+  }
   await refresh(state);
   const cached = existingPanelDist(panelDistDir, repoHead(cfg.repoRoot));
   const ui =

@@ -9,6 +9,7 @@ COPY panel/package.json panel/
 COPY packages/client/package.json packages/client/
 RUN bun install --frozen-lockfile
 COPY . .
+RUN bun run --filter @product-analytics/panel build:ui
 ENV PANEL_REPO_DIR=/data/panel
 EXPOSE 80
 CMD ["bash", "deploy/panel-start.sh"]

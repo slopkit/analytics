@@ -21,6 +21,15 @@ describe("panel instance config", () => {
     expect(cfg.repoBranch).toBe("main");
   });
 
+  test("reads the published panel-ui origin", () => {
+    const cfg = loadPanelConfig({
+      PANEL_UI_ORIGIN: "https://gitlab.example/panel-ui/latest",
+      PANEL_UI_TOKEN: "glpat-x",
+    });
+    expect(cfg.panelUiOrigin).toBe("https://gitlab.example/panel-ui/latest");
+    expect(cfg.panelUiToken).toBe("glpat-x");
+  });
+
   test("normalizes configured instance names to lowercase", () => {
     expect(loadPanelConfig({ PANEL_INSTANCE: "Roast" }).instance).toBe("roast");
     expect(assertInstanceName("Hurl")).toBe("hurl");

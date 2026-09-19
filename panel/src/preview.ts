@@ -1,10 +1,15 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildPanelUi, distResponse, panelDistDir } from "./ui_dist";
+import { loadImportMap, resolvePanelUiRoot, servePanelUi } from "./panel_ui";
+import { isSpaPath } from "./spa_path";
+import { panelStubHtml } from "./stub_html";
+import { buildPanelShell, buildPanelUi, distResponse, panelDistDir, panelUiDir } from "./ui_dist";
 
 const panelRoot = dirname(fileURLToPath(import.meta.url));
 const repo = process.env.PANEL_REPO_DIR ?? join(panelRoot, "../../template");
+if (!loadImportMap(panelUiDir)) await buildPanelShell();
 const dist = await buildPanelUi(repo, panelDistDir);
+const uiRoot = resolvePanelUiRoot(process.env.PANEL_CACHE_DIR ?? join(repo, "data/cache"), panelUiDir);
 
 const server = Bun.serve({
   hostname: process.env.PANEL_HTTP_HOST ?? "127.0.0.1",
@@ -24,6 +29,12 @@ const server = Bun.serve({
       return Response.json([]);
     }
     if (url.pathname.startsWith("/api/cache/")) return Response.json([]);
+    if (url.pathname.startsWith("/panel-ui/")) return servePanelUi(uiRoot, url.pathname);
+    if (isSpaPath(url.pathname)) {
+      const map = loadImportMap(uiRoot);
+      if (!map) return new Response("panel-ui missing", { status: 503 });
+      return distResponse(dist, url.pathname, panelStubHtml(map));
+    }
     return distResponse(dist, url.pathname);
   },
 });

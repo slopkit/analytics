@@ -1,8 +1,9 @@
 import { MDXProvider } from "@mdx-js/react";
 import { useEffect, useState, type ComponentType } from "react";
-import { manifest, pages } from "virtual:pages";
 import { breadcrumbs } from "../breadcrumbs";
+import type { PageManifest } from "../page_map";
 import { applyTheme, themeFromStorage, type Theme } from "../theme";
+import { Pages, type PageLoaders } from "./page_loaders";
 import { CacheList } from "./components/CacheList";
 import { Chart } from "./components/Chart";
 import { DataTable } from "./components/DataTable";
@@ -92,7 +93,7 @@ function readTheme(): Theme {
   );
 }
 
-export function App() {
+export function App({ pages, manifest }: { pages: PageLoaders; manifest: PageManifest }) {
   const [path, setPath] = useState(pathOf);
   const [locate, setLocate] = useState(0);
   const [theme, setTheme] = useState<Theme>(readTheme);
@@ -120,7 +121,8 @@ export function App() {
   };
 
   return (
-    <Navigate.Provider value={go}>
+    <Pages.Provider value={{ pages, manifest }}>
+      <Navigate.Provider value={go}>
       <header>
         <nav className="crumbs" aria-label="Breadcrumb">
           {crumbs.map((c, i) => (
@@ -156,6 +158,7 @@ export function App() {
           <LoadedPage path={path} />
         </main>
       )}
-    </Navigate.Provider>
+      </Navigate.Provider>
+    </Pages.Provider>
   );
 }

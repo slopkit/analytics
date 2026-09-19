@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build",
+    "build": "vite build --config vite.pages.config.ts",
+    "build:ui": "vite build --config vite.ui.config.ts",
     "preview": "bun run src/preview.ts"
   },
   "dependencies": {

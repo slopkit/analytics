@@ -2,57 +2,75 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildPanelUi, distResponse, existingPanelDist } from "../src/ui_dist";
+import { loadImportMap } from "../src/panel_ui";
+import { panelStubHtml } from "../src/stub_html";
+import { buildPanelPages, buildPanelShell, distResponse, existingPanelDist } from "../src/ui_dist";
 
-describe("production UI build", () => {
-  test("emits hashed JS and serves SPA routes without Vite URLs", async () => {
+describe("production pages build", () => {
+  test("emits /pages.js and compiled MDX chunks without the shell", async () => {
     const repo = join(import.meta.dir, "../../template");
     const out = mkdtempSync(join(tmpdir(), "panel-dist-"));
     expect(existingPanelDist(out)).toBeUndefined();
-    await buildPanelUi(repo, out);
+    await buildPanelPages(repo, out);
     expect(existingPanelDist(out)).toBe(out);
-    const html = readFileSync(join(out, "index.html"), "utf8");
-    expect(html).not.toContain("@vite/client");
-    expect(html).not.toContain("virtual:page");
-    expect(html).not.toContain("/src/ui/main.tsx");
-    expect(html).toMatch(/\/assets\/[^"]+\.js/);
+    const pagesJs = readFileSync(join(out, "pages.js"), "utf8");
+    expect(pagesJs).toContain("/events");
+    expect(pagesJs).not.toContain("virtual:page/");
+    expect(pagesJs).not.toContain("/@id/");
     const js = readdirSync(join(out, "assets")).filter((f) => f.endsWith(".js"));
     expect(js.length).toBeGreaterThan(0);
     expect(js.every((f) => !f.includes(".mdx"))).toBe(true);
-    expect(html).not.toContain("crossorigin");
+    const pageBodies = js.map((f) => readFileSync(join(out, "assets", f), "utf8"));
+    const events = pageBodies.find((c) => c.includes("Events per day"));
+    expect(events).toBeTruthy();
+    new Bun.Transpiler({ loader: "js" }).transform(events!);
+    expect(events).toContain("Chart");
+    expect(pageBodies.join("\n")).not.toContain("echarts");
+    const html = panelStubHtml({
+      imports: { "panel-ui": "./assets/shell.js" },
+      css: [],
+    });
     for (const route of ["/", "/events", "/metrics", "/infer", "/cache", "/p", "/p/kpis"]) {
-      const res = distResponse(out, route);
+      const res = distResponse(out, route, html);
       expect(res.status).toBe(200);
       expect(res.headers.get("content-type")).toContain("text/html");
       expect(res.headers.get("cache-control")).toBe("no-store");
       expect(await res.text()).toBe(html);
     }
-    expect(distResponse(out, "/index").status).toBe(404);
-    const asset = html.match(/\/assets\/[^"]+\.js/)?.[0];
-    expect(asset).toBeTruthy();
-    const jsRes = distResponse(out, asset!);
-    expect(jsRes.status).toBe(200);
-    expect(jsRes.headers.get("content-type")).toContain("javascript");
-    expect(jsRes.headers.get("access-control-allow-origin")).toBe("*");
-    const body = await jsRes.text();
-    expect(body).not.toContain("virtual:page/");
-    expect(body).not.toContain("/@id/");
-    const chunks = [...body.matchAll(/import\(`\.\/([^`]+)`\)/g)].map((m) => m[1]);
-    expect(chunks.length).toBeGreaterThan(0);
-    expect(chunks.every((c) => c.endsWith(".js") && !c.includes(".mdx"))).toBe(true);
-    const pageBodies = await Promise.all(chunks.map((c) => distResponse(out, `/assets/${c}`).text()));
-    const events = pageBodies.find((c) => c.includes("Events per day"));
-    expect(events).toBeTruthy();
-    new Bun.Transpiler({ loader: "js" }).transform(events!);
-    expect(events).toContain("Chart");
+    expect(distResponse(out, "/index", html).status).toBe(404);
+    const pagesRes = distResponse(out, "/pages.js", html);
+    expect(pagesRes.status).toBe(200);
+    expect(pagesRes.headers.get("content-type")).toContain("javascript");
   }, 60_000);
 
   test("ignores a dist built for another panel-repo revision", () => {
     const out = mkdtempSync(join(tmpdir(), "panel-stamp-"));
-    writeFileSync(join(out, "index.html"), "<html></html>");
+    writeFileSync(join(out, "pages.js"), "export const pages = {};\n");
     writeFileSync(join(out, ".repo-rev"), "aaa\n");
     expect(existingPanelDist(out, "bbb")).toBeUndefined();
     expect(existingPanelDist(out, "aaa")).toBe(out);
     expect(existingPanelDist(out)).toBe(out);
   });
+});
+
+describe("production shell build", () => {
+  test("emits an import map for react, mdx, and panel-ui", async () => {
+    const out = mkdtempSync(join(tmpdir(), "panel-shell-"));
+    await buildPanelShell(out);
+    const map = loadImportMap(out);
+    expect(map).toBeTruthy();
+    for (const spec of [
+      "react",
+      "react/jsx-runtime",
+      "react-dom",
+      "react-dom/client",
+      "@mdx-js/react",
+      "panel-ui",
+    ]) {
+      expect(map!.imports[spec]).toMatch(/^\.\/assets\/.+\.js$/);
+    }
+    const shell = readFileSync(join(out, map!.imports["panel-ui"]!.slice(2)), "utf8");
+    expect(shell).toContain("mount");
+    expect(map!.css.length).toBeGreaterThan(0);
+  }, 60_000);
 });
