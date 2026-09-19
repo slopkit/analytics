@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { init, resetWebAnalyticsForTests } from "../src/index";
+import { createIdentity } from "../src/identity";
 import { installDom } from "./dom";
 
 afterEach(() => resetWebAnalyticsForTests());
@@ -141,6 +142,24 @@ describe("web identity", () => {
     } finally {
       Date.now = originalNow;
     }
+    dom.uninstall();
+  });
+
+  test("touchSession slides the existing session start", () => {
+    const dom = installDom();
+    const originalNow = Date.now;
+    Date.now = () => 1_700_000_000_000;
+    try {
+      const identity = createIdentity();
+      dom.cookies.writes.length = 0;
+      identity.touchSession();
+    } finally {
+      Date.now = originalNow;
+    }
+    expect(dom.cookies.writes).toHaveLength(1);
+    expect(dom.cookies.writes[0]).toMatch(
+      /^sk_session_started=1700000000000; Path=\/; SameSite=Lax; Max-Age=1800; Secure$/,
+    );
     dom.uninstall();
   });
 

@@ -126,3 +126,16 @@ success
 ```
 
 `git diff --check` also completed without output.
+
+An explicit sliding-refresh test was added for `touchSession()`. The final
+amended run produced:
+
+```text
+bash scripts/with-libstdcxx bun test packages/web-analytics/tests/identity.test.ts packages/web-analytics/tests/init.test.ts
+12 pass
+0 fail
+28 expect() calls
+
+bun x tsc -p packages/web-analytics/tsconfig.json
+success
+```
