@@ -18,7 +18,7 @@ Do not treat text-SQL ACL as coverage for that path. Binary frames skip `allowQu
 
 `COLLECTOR_WRITE_KEYS` and `COLLECTOR_QUACK_TOKENS` come from GitLab CI variables. The SlopKit write key is public on purpose (Rig embeds it). The collector `/v1` prefix is public; anyone with that write key can stamp `slopkit`.
 
-Production ingest now requires a mapped write key. Every `packages/client` caller needs `writeKey` or it 401s.
+Production ingest now requires a mapped write key. Pass `writeKey` to `createAnalytics` on a hosted collector. Omit it for a keyless local collector.
 
 ## Isolation docs that drifted
 
