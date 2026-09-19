@@ -3,7 +3,7 @@ WORKDIR /app
 COPY package.json bun.lock ./
 COPY collector/package.json collector/
 COPY panel/package.json panel/
-COPY packages/client/package.json packages/client/
+COPY packages/analytics/package.json packages/analytics/
 RUN bun install --frozen-lockfile
 COPY . .
 EXPOSE 80 9494
