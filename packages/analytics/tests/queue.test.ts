@@ -131,3 +131,81 @@ describe("createAnalytics queue", () => {
     expect(posts).toEqual([]);
   });
 });
+
+describe("createAnalytics flush errors", () => {
+  test("503 requeues the same messageId; 400 does not", async () => {
+    let metricStatus = 503;
+    const metricBodies: { metrics: { messageId: string }[] }[] = [];
+    const analytics = createAnalytics({
+      host: "http://collector.test",
+      flushIntervalMs: 0,
+      fetchImpl: async (input, init) => {
+        const url = String(input);
+        const body = JSON.parse(String(init?.body));
+        if (url.endsWith("/v1/metrics")) {
+          metricBodies.push(body);
+          return new Response("no", { status: metricStatus });
+        }
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      },
+    });
+    analytics.events.track({ event: "Ok", userId: "u1", messageId: "evt-1" });
+    analytics.metrics.record("x", 1, { messageId: "met-1" });
+    await expect(analytics.flush()).rejects.toBeTruthy();
+    expect(metricBodies).toHaveLength(1);
+    metricStatus = 200;
+    await analytics.flush();
+    expect(metricBodies).toHaveLength(2);
+    expect(metricBodies[1]!.metrics[0]!.messageId).toBe("met-1");
+    await analytics.flush();
+    expect(metricBodies).toHaveLength(2);
+    analytics.close();
+  });
+
+  test("401 and 413 do not requeue", async () => {
+    const urls: string[] = [];
+    const analytics = createAnalytics({
+      host: "http://collector.test",
+      flushIntervalMs: 0,
+      fetchImpl: async (input) => {
+        urls.push(String(input));
+        const path = String(input);
+        if (path.endsWith("/v1/batch")) return new Response("no", { status: 401 });
+        return new Response("no", { status: 413 });
+      },
+    });
+    analytics.events.track({ event: "E", userId: "u1" });
+    analytics.metrics.record("n", 1);
+    await expect(analytics.flush()).rejects.toBeTruthy();
+    const after = urls.length;
+    await expect(analytics.flush()).resolves.toBeUndefined();
+    expect(urls.length).toBe(after);
+    analytics.close();
+  });
+
+  test("overlapping flush calls do not POST the same snapshot twice", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let batchCalls = 0;
+    const analytics = createAnalytics({
+      host: "http://collector.test",
+      flushIntervalMs: 0,
+      fetchImpl: async (input) => {
+        if (String(input).endsWith("/v1/batch")) {
+          batchCalls++;
+          await gate;
+        }
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      },
+    });
+    analytics.events.track({ event: "E", userId: "u1", messageId: "once" });
+    const first = analytics.flush();
+    const second = analytics.flush();
+    release();
+    await Promise.all([first, second]);
+    expect(batchCalls).toBe(1);
+    analytics.close();
+  });
+});

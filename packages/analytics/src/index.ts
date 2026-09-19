@@ -64,20 +64,68 @@ export function createAnalytics(opts: AnalyticsOptions) {
     });
   }
 
-  async function flush() {
+  function retriable(status: number): boolean {
+    return status >= 500;
+  }
+
+  async function postChunk(
+    path: string,
+    body: unknown,
+    items: Queued[],
+    failed: Queued[],
+  ): Promise<Error | null> {
+    try {
+      const res = await post(path, body);
+      if (res.ok) return null;
+      if (retriable(res.status)) failed.push(...items);
+      return new Error(`${path} ${res.status}`);
+    } catch (err) {
+      failed.push(...items);
+      return err instanceof Error ? err : new Error(String(err));
+    }
+  }
+
+  let tail: Promise<void> = Promise.resolve();
+
+  function flush(): Promise<void> {
+    const run = tail.then(() => flushOnce());
+    tail = run.catch(() => {});
+    return run;
+  }
+
+  async function flushOnce() {
     if (queue.length === 0) return;
     const snapshot = queue;
     queue = [];
-    const events = snapshot.filter((item) => item.kind === "event").map((item) => item.body);
-    const metrics = snapshot.filter((item) => item.kind === "metric").map((item) => item.body);
-    const eventChunks = packChunks(events, EVENT_BATCH_MAX_BYTES, (batch) => ({ batch }));
-    const metricChunks = packChunks(metrics, METRIC_BATCH_MAX_BYTES, (batch) => ({
-      metrics: batch,
-    }));
-    await Promise.all([
-      ...eventChunks.map((batch) => post("/v1/batch", { batch })),
-      ...metricChunks.map((batch) => post("/v1/metrics", { metrics: batch })),
+    const events = snapshot.filter((i) => i.kind === "event");
+    const metrics = snapshot.filter((i) => i.kind === "metric");
+    const eventChunks = packChunks(
+      events,
+      EVENT_BATCH_MAX_BYTES,
+      (batch) => ({ batch: batch.map((i) => i.body) }),
+    );
+    const metricChunks = packChunks(
+      metrics,
+      METRIC_BATCH_MAX_BYTES,
+      (batch) => ({ metrics: batch.map((i) => i.body) }),
+    );
+    const failed: Queued[] = [];
+    const errors = await Promise.all([
+      ...eventChunks.map((chunk) =>
+        postChunk("/v1/batch", { batch: chunk.map((i) => i.body) }, chunk, failed),
+      ),
+      ...metricChunks.map((chunk) =>
+        postChunk(
+          "/v1/metrics",
+          { metrics: chunk.map((i) => i.body) },
+          chunk,
+          failed,
+        ),
+      ),
     ]);
+    if (failed.length > 0) queue = [...failed, ...queue];
+    const first = errors.find((e) => e);
+    if (first) throw first;
   }
 
   return {
