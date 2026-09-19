@@ -90,18 +90,38 @@ publish-npm:
   script:
     - |
       set -euo pipefail
+      node_ver=22.19.0
+      node_dir="${HOME}/.node-publish/${node_ver}"
+      if [ ! -x "${node_dir}/bin/npm" ]; then
+        mkdir -p "$(dirname "$node_dir")"
+        curl -fsSL "https://nodejs.org/dist/v${node_ver}/node-v${node_ver}-linux-x64.tar.xz" \
+          | tar -xJ -C "$(dirname "$node_dir")"
+        mv "$(dirname "$node_dir")/node-v${node_ver}-linux-x64" "$node_dir"
+      fi
+      export PATH="${node_dir}/bin:$PATH"
+      node -v
+      npm -v
       cd packages/analytics
       bun run build
       registry="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/npm/"
+      npmrc="${HOME}/.npmrc-analytics-publish"
       {
         printf '@slopkit:registry=%s\n' "$registry"
         printf '//%s/api/v4/projects/%s/packages/npm/:_authToken=%s\n' \
           "$CI_SERVER_HOST" "$CI_PROJECT_ID" "$CI_JOB_TOKEN"
         printf '//%s/api/v4/projects/slopkit%%2Fanalytics/packages/npm/:_authToken=%s\n' \
           "$CI_SERVER_HOST" "$CI_JOB_TOKEN"
-      } > .npmrc
-      bun publish --access public --ignore-scripts --tolerate-republish
-      rm -f .npmrc
+      } > "$npmrc"
+      if out="$(npm publish --ignore-scripts --userconfig "$npmrc" 2>&1)"; then
+        printf '%s\n' "$out"
+      else
+        printf '%s\n' "$out"
+        if printf '%s\n' "$out" | grep -q 'cannot publish over the previously published'; then
+          echo "already published"
+        else
+          exit 1
+        fi
+      fi
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
