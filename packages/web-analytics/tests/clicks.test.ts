@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { init, resetWebAnalyticsForTests } from "../src";
+import { createIdentity } from "../src/identity";
+import { bindClicks } from "../src/instrument/clicks";
 import { installDom } from "./dom";
 
 class StubElement {
@@ -183,5 +185,25 @@ describe("click instrumentation", () => {
     expect(path.at(-1)?.class.length).toBeLessThanOrEqual(8);
     expect(path.every((step) => step.class.every((token) => [...token].length <= 64))).toBe(true);
     expect(path[0]?.class).toEqual([]);
+  });
+
+  test("a click that cannot fit is skipped before enqueue", () => {
+    const tracked: unknown[] = [];
+    const stop = bindClicks({
+      events: {
+        track(body) {
+          tracked.push(body);
+        },
+      },
+    }, createIdentity());
+    const target = new StubElement("button", {
+      id: "x".repeat(40_000),
+      text: "oversized",
+    });
+
+    dom.dispatchDocument("click", { target } as unknown as Event);
+    stop();
+
+    expect(tracked).toHaveLength(0);
   });
 });

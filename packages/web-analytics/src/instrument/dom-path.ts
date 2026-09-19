@@ -68,7 +68,7 @@ function shortenField(
   body.properties[field] = characters.slice(0, low).join("");
 }
 
-export function fitClickEvent<T extends ClickEvent>(body: T): T {
+export function fitClickEvent<T extends ClickEvent>(body: T): T | null {
   const properties = body.properties;
   properties.class = capClassTokens(properties.class);
   for (const step of properties.domPath) {
@@ -91,5 +91,5 @@ export function fitClickEvent<T extends ClickEvent>(body: T): T {
 
   shortenField(body, "text");
   shortenField(body, "href");
-  return body;
+  return jsonByteLength(body) <= SINGLE_ITEM_MAX_BYTES ? body : null;
 }

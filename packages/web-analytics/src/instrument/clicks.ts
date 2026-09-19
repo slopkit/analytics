@@ -71,6 +71,7 @@ export function bindClicks(client: ClickClient, identity: Identity): () => void 
         timestamp: new Date().toISOString(),
         type: "track",
       });
+      if (!body) return;
       client.events.track(body);
     } catch {
       // Instrumentation must not throw into the page.
