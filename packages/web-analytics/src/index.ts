@@ -3,6 +3,10 @@ import { decorate } from "./client";
 import { captureScriptOrigin, resetScriptOrigin, resolveHost } from "./host";
 import { createIdentity } from "./identity";
 import { bindPage, pageStartedAtMs } from "./instrument/page";
+import { bindVitals } from "./instrument/vitals";
+import { bindNavigation } from "./instrument/navigation";
+import { bindScroll } from "./instrument/scroll";
+import { bindEngagement } from "./instrument/engagement";
 
 export { captureScriptOrigin, pageStartedAtMs };
 
@@ -36,14 +40,26 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
     flushIntervalMs: opts.flushIntervalMs,
     fetchImpl: opts.fetchImpl,
   }), identity);
+  let resetScroll = () => {};
   const unbindPage = bindPage(current, () => {
     identity.touchSession();
+    resetScroll();
   });
+  const unbindVitals = bindVitals(current);
+  const unbindNavigation = bindNavigation(current);
+  const unbindScroll = bindScroll(current, (reset) => {
+    resetScroll = reset;
+  });
+  const unbindEngagement = bindEngagement(current);
   const client = current;
   const innerClose = current.close;
   current.close = () => {
     if (current !== client) return;
     unbindPage();
+    unbindVitals();
+    unbindNavigation();
+    unbindScroll();
+    unbindEngagement();
     innerClose();
     current = undefined;
   };
