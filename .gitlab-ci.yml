@@ -94,8 +94,8 @@ publish-npm:
       node_dir="${HOME}/.node-publish/${node_ver}"
       if [ ! -x "${node_dir}/bin/npm" ]; then
         mkdir -p "$(dirname "$node_dir")"
-        curl -fsSL "https://nodejs.org/dist/v${node_ver}/node-v${node_ver}-linux-x64.tar.xz" \
-          | tar -xJ -C "$(dirname "$node_dir")"
+        curl -fsSL "https://nodejs.org/dist/v${node_ver}/node-v${node_ver}-linux-x64.tar.gz" \
+          | tar -xz -C "$(dirname "$node_dir")"
         mv "$(dirname "$node_dir")/node-v${node_ver}-linux-x64" "$node_dir"
       fi
       export PATH="${node_dir}/bin:$PATH"
