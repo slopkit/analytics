@@ -25,6 +25,16 @@
         "rat": "./src/cli.ts",
       },
     },
+    "packages/web-analytics": {
+      "name": "@slopkit/web-analytics",
+      "version": "0.1.0",
+      "dependencies": {
+        "@slopkit/analytics": "workspace:*",
+      },
+      "devDependencies": {
+        "typescript": "^5.9.2",
+      },
+    },
     "panel": {
       "name": "@product-analytics/panel",
       "dependencies": {
@@ -172,6 +182,8 @@
     "@slopkit/analytics": ["@slopkit/analytics@workspace:packages/analytics"],
 
     "@slopkit/rat": ["@slopkit/rat@workspace:packages/rat"],
+
+    "@slopkit/web-analytics": ["@slopkit/web-analytics@workspace:packages/web-analytics"],
 
     "@types/debug": ["@types/debug@4.1.13", "", { "dependencies": { "@types/ms": "*" } }, "sha512-KSVgmQmzMwPlmtljOomayoR89W4FynCAi3E8PPs7vmDVPe84hT+vGPKkJfThkmXs0x0jAaa9U8uW8bbfyS2fWw=="],
 

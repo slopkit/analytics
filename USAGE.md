@@ -67,6 +67,31 @@ analytics.close();
 
 The published package is ESM JavaScript in `dist/`, so Node 18+ can `import "@slopkit/analytics"` without Bun. `bun run --filter @slopkit/analytics build` emits that folder; `npm pack` / publish runs the same build.
 
+## Web analytics
+
+Load the browser snippet from the collector. The snippet uses the script URL as
+the collector host, so it does not need a `host` option:
+
+```html
+<script src="http://127.0.0.1:7410/sdk.js"></script>
+<script>
+  slopkit.init("write-key");
+</script>
+```
+
+The npm package requires `host` explicitly:
+
+```typescript
+import { init } from "@slopkit/web-analytics";
+
+init({
+  writeKey: "write-key",
+  host: "http://127.0.0.1:7410",
+});
+```
+
+Use the write key when connecting to a hosted collector.
+
 A 200 body is `{"success":true}`.
 
 After ingest, refresh caches. This returns HTTP 204 with an empty body. The collector also POSTs the writer instance and root URLs from `COLLECTOR_PANEL_NOTIFY_URLS` when a request resolves at least one row, including a deduplicated retry.

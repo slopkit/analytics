@@ -7,6 +7,7 @@ COPY package.json bun.lock ./
 COPY collector/package.json collector/
 COPY panel/package.json panel/
 COPY packages/analytics/package.json packages/analytics/
+COPY packages/web-analytics/package.json packages/web-analytics/
 RUN bun install --frozen-lockfile
 COPY . .
 RUN bun run --filter @product-analytics/panel build:ui

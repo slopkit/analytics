@@ -80,7 +80,8 @@ publish-collector:
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
-# Portable analytics SDK (`npm i @slopkit/analytics`).
+# Portable analytics SDKs (`npm i @slopkit/analytics` and
+# `npm i @slopkit/web-analytics`).
 publish-npm:
   extends: .publish_collector_bun
   tags:
@@ -88,6 +89,7 @@ publish-npm:
   stage: deploy
   needs: []
   script:
+    - bash scripts/with-libstdcxx bun test packages/analytics packages/web-analytics
     - |
       set -euo pipefail
       node_ver=22.19.0
@@ -101,8 +103,6 @@ publish-npm:
       export PATH="${node_dir}/bin:$PATH"
       node -v
       npm -v
-      cd packages/analytics
-      bun run build
       registry="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/npm/"
       npmrc="${HOME}/.npmrc-analytics-publish"
       {
@@ -112,16 +112,21 @@ publish-npm:
         printf '//%s/api/v4/projects/slopkit%%2Fanalytics/packages/npm/:_authToken=%s\n' \
           "$CI_SERVER_HOST" "$CI_JOB_TOKEN"
       } > "$npmrc"
-      if out="$(npm publish --ignore-scripts --userconfig "$npmrc" 2>&1)"; then
-        printf '%s\n' "$out"
-      else
-        printf '%s\n' "$out"
-        if printf '%s\n' "$out" | grep -q 'cannot publish over the previously published'; then
-          echo "already published"
+      for package in analytics web-analytics; do
+        cd "${CI_PROJECT_DIR}/packages/${package}"
+        bun run build
+        version="$(bun -e 'console.log(require("./package.json").version)')"
+        if out="$(npm publish --ignore-scripts --userconfig "$npmrc" 2>&1)"; then
+          printf '%s\n' "$out"
         else
-          exit 1
+          printf '%s\n' "$out"
+          if printf '%s\n' "$out" | grep -q 'cannot publish over the previously published'; then
+            echo "already published ${package} ${version}"
+          else
+            exit 1
+          fi
         fi
-      fi
+      done
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 

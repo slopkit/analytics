@@ -1,7 +1,7 @@
 {
   "name": "product-analytics",
   "private": true,
-  "workspaces": ["collector", "panel", "packages/analytics", "packages/rat"],
+  "workspaces": ["collector", "panel", "packages/analytics", "packages/rat", "packages/web-analytics"],
   "scripts": {
     "test": "bash scripts/with-libstdcxx bun test",
     "collector": "bash scripts/with-libstdcxx bun run collector/src/main.ts",

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
@@ -61,15 +61,28 @@ describe("collector compile matrix", () => {
   });
 
   test("packs the DuckDB binding files into a runtime tarball", () => {
+    const root = mkdtempSync(join(tmpdir(), "pa-root-"));
+    mkdirSync(join(root, "packages/web-analytics/dist"), { recursive: true });
+    writeFileSync(
+      join(root, "packages/web-analytics/dist/sdk.js"),
+      "globalThis.slopkit = { init() {} };",
+    );
     const binding = mkdtempSync(join(tmpdir(), "pa-bind-"));
     writeFileSync(join(binding, "duckdb.node"), "node");
     writeFileSync(join(binding, "libduckdb.so"), "so");
     const outDir = mkdtempSync(join(tmpdir(), "pa-out-"));
-    const archive = packCollectorRuntime("linux-x64", outDir, binding);
+    const archive = packCollectorRuntime("linux-x64", outDir, binding, root);
     expect(archive).toBe(join(outDir, "rig-analytics-collector-linux-x64.runtime.tar.gz"));
+    expect(
+      readFileSync(
+        join(outDir, "rig-analytics-collector-linux-x64.runtime/sdk.js"),
+        "utf8",
+      ),
+    ).toContain("slopkit");
     const unpacked = join(outDir, "unpacked");
     mkdirSync(unpacked);
     expect(Bun.spawnSync(["tar", "-xzf", archive, "-C", unpacked]).exitCode).toBe(0);
     expect(Bun.file(join(unpacked, "libduckdb.so")).size).toBeGreaterThan(0);
+    expect(readFileSync(join(unpacked, "sdk.js"), "utf8")).toContain("slopkit");
   });
 });
