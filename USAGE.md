@@ -7,24 +7,15 @@ The collector writes `collector.duckdb`. The panel ATTACHes it and serves infer 
 
 ## Start (if not already running)
 
-From the repo root, two terminals. `bun run collector` and `bun run panel` set `LD_LIBRARY_PATH` on Nix via `scripts/with-libstdcxx`.
+`rat` is the collector. Install the published binary, then:
 
 ```bash
-export COLLECTOR_DUCKDB_PATH="$PWD/collector.duckdb"
-export COLLECTOR_HTTP_PORT=7410
-export COLLECTOR_INSTANCE=local
-export COLLECTOR_QUACK_TOKENS=local:panel-token
-export COLLECTOR_PANEL_NOTIFY_URLS=local:http://127.0.0.1:7411/internal/notify
-bun run collector
+rat init
+rat
 ```
 
 ```bash
-export COLLECTOR_DUCKDB_PATH="$PWD/collector.duckdb"
-export PANEL_REPO_DIR="$PWD/template"
-export PANEL_INSTANCE=local
-export PANEL_HTTP_PORT=7411
-export PANEL_QUACK_TOKEN=panel-token
-bun run panel
+rat panel
 ```
 
 A second git repo of pages uses the same process. Set `PANEL_REPO_DIR` to that working tree. Hosted panels also set `PANEL_REPO_URL` so the image can clone the tree into its volume.

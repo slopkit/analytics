@@ -1,9 +1,6 @@
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const here = dirname(fileURLToPath(import.meta.url));
+import schemaSql from "./schema.sql" with { type: "text" };
+import triggersSql from "./triggers.sql" with { type: "text" };
 
 export type CollectorDb = {
   instance: DuckDBInstance;
@@ -31,7 +28,7 @@ export async function openCollectorDb(path: string): Promise<CollectorDb> {
 }
 
 export async function applySchema(connection: DuckDBConnection) {
-  await connection.run(readFileSync(join(here, "schema.sql"), "utf8"));
+  await connection.run(schemaSql);
 }
 
 export async function migrateInstanceColumn(connection: DuckDBConnection) {
@@ -49,7 +46,7 @@ export async function migrateInstanceColumn(connection: DuckDBConnection) {
 
 export async function applyTriggers(connection: DuckDBConnection): Promise<boolean> {
   try {
-    await connection.run(readFileSync(join(here, "triggers.sql"), "utf8"));
+    await connection.run(triggersSql);
     return true;
   } catch {
     return false;

@@ -72,6 +72,44 @@ publish-collector:
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
+publish-rat:
+  extends: .publish_collector_bun
+  stage: deploy
+  needs: []
+  script:
+    - bun run compile:rat
+    - |
+      set -euo pipefail
+      tags=("${CI_COMMIT_SHORT_SHA}" latest)
+      for bin in \
+        rat-linux-x64 \
+        rat-linux-arm64 \
+        rat-darwin-arm64 \
+        rat-darwin-x64 \
+        rat-linux-x64.runtime.tar.gz \
+        rat-linux-arm64.runtime.tar.gz \
+        rat-darwin-arm64.runtime.tar.gz \
+        rat-darwin-x64.runtime.tar.gz \
+        install.sh; do
+        if [ ! -f "${bin}" ] && [ ! -f "dist/${bin}" ]; then
+          echo "ERROR: missing ${bin}"
+          exit 1
+        fi
+        src="${bin}"
+        [ -f "dist/${bin}" ] && src="dist/${bin}"
+        for tag in "${tags[@]}"; do
+          url="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/rat/${tag}/${bin}"
+          echo "uploading ${bin} → ${tag}"
+          curl --fail --show-error \
+            --retry 5 --retry-delay 5 --retry-all-errors \
+            --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+            --upload-file "$src" \
+            "$url"
+        done
+      done
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
 publish_panel:
   extends: .push:ci-before
   stage: deploy

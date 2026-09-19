@@ -5,8 +5,12 @@ Local-first event collection with an optional uplink to our collector, and a git
 ## Language
 
 **Collector**:
-The Bun process that accepts Segment-shaped events and OTLP, writes DuckDB, and may relay events, metrics, spans, and logs upstream.
+The process that accepts Segment-shaped events and OTLP, writes DuckDB, and may relay events, metrics, spans, and logs upstream. Locally that process is the `rat` binary.
 _Avoid_: ingest, agent, sidecar, server
+
+**Rat**:
+The collector binary. A bare `rat` is the collector. `rat panel` starts the local panel. `rat init` copies the template into a panel repo. Users install the published binary, not bun.
+_Avoid_: `bun run`, wrapping or spawning a separate collector process, telling people to clone slopkit/analytics to run locally
 
 **Panel**:
 The Bun process that attaches to an instance's DuckDB over Quack, materializes named queries, and serves MDX dashboards.

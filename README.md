@@ -4,27 +4,18 @@ Local collector (Segment-shaped HTTP + OTLP JSON into DuckDB) and a panel that r
 
 ## Run locally
 
-From the repo root, in two terminals:
+Install the `rat` binary (`curl -fsSL https://analytics.slopkit.dev/install.sh | bash`), then:
 
 ```bash
-export LD_LIBRARY_PATH=/nix/store/l7d6vwajpfvgsd3j4cr25imd1mzb7d1d-gcc-14.3.0-lib/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
-export COLLECTOR_DUCKDB_PATH="$PWD/collector.duckdb"
-export COLLECTOR_HTTP_PORT=7410
-export COLLECTOR_INSTANCE=local
-export COLLECTOR_QUACK_TOKENS=local:panel-token
-export COLLECTOR_PANEL_NOTIFY_URLS=local:http://127.0.0.1:7411/internal/notify
-bun run collector
+rat init
+rat
 ```
 
 ```bash
-export LD_LIBRARY_PATH=/nix/store/l7d6vwajpfvgsd3j4cr25imd1mzb7d1d-gcc-14.3.0-lib/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
-export COLLECTOR_DUCKDB_PATH="$PWD/collector.duckdb"
-export PANEL_REPO_DIR="$PWD/template"
-export PANEL_INSTANCE=local
-export PANEL_HTTP_PORT=7411
-export PANEL_QUACK_TOKEN=panel-token
-bun run panel
+rat panel
 ```
+
+`rat` is the collector. It fills the local store path, instance, and Quack token. Override them with env if you need to.
 
 Both instance variables default to `local`, so the two explicit assignments above may be omitted. A shared collector uses comma-separated maps:
 
@@ -38,12 +29,7 @@ Set each panel's `PANEL_INSTANCE` and `PANEL_QUACK_TOKEN` to its matching map en
 
 If Quack attach fails, the panel ATTACHes `COLLECTOR_DUCKDB_PATH` read-only so a local demo still works.
 
-A product panel repo is only `pages/`, `queries/`, `catalog/`, and `components/`. Point this process at that tree:
-
-```bash
-export PANEL_REPO_DIR=/path/to/product-panel
-bun run panel
-```
+A product panel repo is only `pages/`, `queries/`, `catalog/`, and `components/`. Run `rat panel` from that tree, or set `PANEL_REPO_DIR`.
 
 Hosted, this repo publishes `registry.gitlab.techtailors.net/slopkit/analytics/panel` and deploys the collector on `/v1`. The product repo's `deploy.nix` sets `components.panel.image` to that image and `PANEL_REPO_URL` to itself. The panel clones that URL into `/data/panel` and builds the UI from it. The product repo has no Dockerfile.
 
