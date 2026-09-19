@@ -2,8 +2,9 @@ import { createAnalytics } from "@slopkit/analytics";
 import { decorate } from "./client";
 import { captureScriptOrigin, resetScriptOrigin, resolveHost } from "./host";
 import { createIdentity } from "./identity";
+import { bindPage, pageStartedAtMs } from "./instrument/page";
 
-export { captureScriptOrigin };
+export { captureScriptOrigin, pageStartedAtMs };
 
 export type WebInitOptions = {
   writeKey?: string;
@@ -35,8 +36,12 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
     flushIntervalMs: opts.flushIntervalMs,
     fetchImpl: opts.fetchImpl,
   }), identity);
+  const unbindPage = bindPage(current, () => {
+    identity.touchSession();
+  });
   const innerClose = current.close;
   current.close = () => {
+    unbindPage();
     innerClose();
     current = undefined;
   };

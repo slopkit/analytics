@@ -17,6 +17,7 @@ export function installDom(opts?: {
     window: globalThis.window,
     location: globalThis.location,
     navigator: globalThis.navigator,
+    history: globalThis.history,
   };
   const doc = {
     cookie: "",
@@ -55,6 +56,12 @@ export function installDom(opts?: {
     removeEventListener() {},
     devicePixelRatio: 2,
   } as unknown as Window;
+  if (!globalThis.history) {
+    globalThis.history = {
+      pushState() {},
+      replaceState() {},
+    } as History;
+  }
   return {
     cookies,
     uninstall() {
@@ -62,6 +69,7 @@ export function installDom(opts?: {
       globalThis.window = prev.window;
       globalThis.location = prev.location;
       globalThis.navigator = prev.navigator;
+      globalThis.history = prev.history;
     },
   };
 }
