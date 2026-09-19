@@ -13,7 +13,7 @@
         port = 80;
         extraPorts = [ 9494 ];
         deploy.strategy = "recreate";
-        prefix = [ "/v1" ];
+        prefix = [ "/v1" "/sdk.js" ];
         healthPath = "/health";
         storage.enable = true;
         env = {

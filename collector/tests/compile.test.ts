@@ -86,3 +86,18 @@ describe("collector compile matrix", () => {
     expect(readFileSync(join(unpacked, "sdk.js"), "utf8")).toContain("slopkit");
   });
 });
+
+describe("collector docker workspaces", () => {
+  test("image copies every workspace package.json before bun install", () => {
+    const root = join(import.meta.dir, "../..");
+    const workspaces = (
+      JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+        workspaces: string[];
+      }
+    ).workspaces;
+    const dockerfile = readFileSync(join(root, "deploy/collector.Dockerfile"), "utf8");
+    for (const workspace of workspaces) {
+      expect(dockerfile).toContain(`COPY ${workspace}/package.json`);
+    }
+  });
+});
