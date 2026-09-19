@@ -8,6 +8,6 @@ COPY packages/rat/package.json packages/rat/
 COPY packages/web-analytics/package.json packages/web-analytics/
 RUN bun install --frozen-lockfile
 COPY . .
-RUN bun run --filter @slopkit/web-analytics build
+RUN bun run build:sdk
 EXPOSE 80 9494
 CMD ["bun", "run", "collector"]

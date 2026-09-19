@@ -9,6 +9,7 @@
     "panel:dev": "PANEL_DEV=1 bash scripts/with-libstdcxx bun run panel/src/main.ts",
     "panel:preview": "bun run panel/src/preview.ts",
     "seed": "bun run samples/demo/seed.ts",
+    "build:sdk": "bun run --filter @slopkit/analytics build && bun run --filter @slopkit/web-analytics build",
     "compile:collector": "bun run ./scripts/compile-collector.ts",
     "compile:rat": "bun run ./scripts/compile-rat.ts"
   }

@@ -99,5 +99,6 @@ describe("collector docker workspaces", () => {
     for (const workspace of workspaces) {
       expect(dockerfile).toContain(`COPY ${workspace}/package.json`);
     }
+    expect(dockerfile).toContain("RUN bun run build:sdk");
   });
 });

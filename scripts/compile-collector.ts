@@ -7,13 +7,13 @@ const outDir = process.argv.includes("--out")
   ? process.argv[process.argv.indexOf("--out") + 1]!
   : join(ROOT, "dist");
 
-const build = Bun.spawnSync(["bun", "run", "build"], {
-  cwd: join(ROOT, "packages/web-analytics"),
+const build = Bun.spawnSync(["bun", "run", "build:sdk"], {
+  cwd: ROOT,
   stdout: "inherit",
   stderr: "inherit",
 });
 if (build.exitCode !== 0) {
-  throw new Error(`@slopkit/web-analytics build failed (${build.exitCode})`);
+  throw new Error(`build:sdk failed (${build.exitCode})`);
 }
 
 for (const path of compileCollectors(outDir, COLLECTOR_COMPILE_IDS, ROOT)) {

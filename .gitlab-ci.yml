@@ -89,7 +89,6 @@ publish-npm:
   stage: deploy
   needs: []
   script:
-    - bash scripts/with-libstdcxx bun test packages/analytics packages/web-analytics
     - |
       set -euo pipefail
       node_ver=22.19.0
@@ -103,6 +102,7 @@ publish-npm:
       export PATH="${node_dir}/bin:$PATH"
       node -v
       npm -v
+      bash scripts/with-libstdcxx bun test packages/analytics packages/web-analytics
       registry="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/npm/"
       npmrc="${HOME}/.npmrc-analytics-publish"
       {
