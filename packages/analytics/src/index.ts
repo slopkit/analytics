@@ -44,6 +44,7 @@ export function createAnalytics(opts: AnalyticsOptions) {
     if (kind === "event" && !next.timestamp) next.timestamp = new Date().toISOString();
     if (kind === "metric" && !next.time) next.time = new Date().toISOString();
     if (jsonByteLength(next) > SINGLE_ITEM_MAX_BYTES) return;
+    if (kind === "metric" && jsonByteLength({ metrics: [next] }) > METRIC_BATCH_MAX_BYTES) return;
     queue.push({ kind, body: next });
   }
 

@@ -103,4 +103,31 @@ describe("createAnalytics queue", () => {
       expect.objectContaining({ event: "Ok" }),
     ]);
   });
+
+  test("drops metrics that fit alone but not their envelope", async () => {
+    const posts: unknown[] = [];
+    const analytics = createAnalytics({
+      host: "http://collector.test",
+      flushIntervalMs: 0,
+      fetchImpl: async (_input, init) => {
+        posts.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      },
+    });
+    const metric = {
+      name: "near-limit",
+      value: 1,
+      attributes: { pad: "x".repeat(32_675) },
+      messageId: "m",
+      time: "t",
+    };
+    expect(new TextEncoder().encode(JSON.stringify(metric)).length).toBeLessThan(32_768);
+    expect(new TextEncoder().encode(JSON.stringify({ metrics: [metric] })).length).toBeGreaterThan(
+      32_768,
+    );
+    analytics.metrics.record(metric.name, metric.value, metric);
+    await analytics.flush();
+    analytics.close();
+    expect(posts).toEqual([]);
+  });
 });
