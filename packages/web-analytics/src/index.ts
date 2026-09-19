@@ -1,5 +1,7 @@
 import { createAnalytics } from "@slopkit/analytics";
+import { decorate } from "./client";
 import { captureScriptOrigin, resetScriptOrigin, resolveHost } from "./host";
+import { createIdentity } from "./identity";
 
 export { captureScriptOrigin };
 
@@ -25,12 +27,14 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
       ? { writeKey: writeKeyOrOpts }
       : writeKeyOrOpts;
   const host = resolveHost(opts.host);
-  current = createAnalytics({
+  const identity = createIdentity();
+  identity.touchSession();
+  current = decorate(createAnalytics({
     host,
     writeKey: opts.writeKey,
     flushIntervalMs: opts.flushIntervalMs,
     fetchImpl: opts.fetchImpl,
-  });
+  }), identity);
   const innerClose = current.close;
   current.close = () => {
     innerClose();

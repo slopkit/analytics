@@ -1,0 +1,63 @@
+export type CookieJar = { raw: string; writable: boolean };
+
+export function installDom(opts?: {
+  href?: string;
+  cookieWritable?: boolean;
+  https?: boolean;
+}): { cookies: CookieJar; uninstall(): void } {
+  const cookies: CookieJar = {
+    raw: "",
+    writable: opts?.cookieWritable !== false,
+  };
+  const url = new URL(opts?.href ?? "https://app.example/pricing?utm_source=news");
+  const prev = {
+    document: globalThis.document,
+    window: globalThis.window,
+    location: globalThis.location,
+    navigator: globalThis.navigator,
+  };
+  const doc = {
+    cookie: "",
+    title: "Pricing",
+    referrer: "https://google.com/",
+    visibilityState: "visible",
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  Object.defineProperty(doc, "cookie", {
+    get() {
+      return cookies.raw;
+    },
+    set(v: string) {
+      if (!cookies.writable) return;
+      const [pair] = v.split(";");
+      const [name, value] = pair.split("=");
+      const parts = cookies.raw ? cookies.raw.split("; ") : [];
+      const next = parts.filter((p) => !p.startsWith(`${name}=`));
+      next.push(`${name}=${value}`);
+      cookies.raw = next.join("; ");
+    },
+    configurable: true,
+  });
+  globalThis.document = doc as unknown as Document;
+  globalThis.location = url as unknown as Location;
+  globalThis.navigator = {
+    userAgent: "TestUA",
+    language: "en-US",
+  } as Navigator;
+  globalThis.window = {
+    screen: { width: 1440, height: 900, devicePixelRatio: 2 },
+    addEventListener() {},
+    removeEventListener() {},
+    devicePixelRatio: 2,
+  } as unknown as Window;
+  return {
+    cookies,
+    uninstall() {
+      globalThis.document = prev.document;
+      globalThis.window = prev.window;
+      globalThis.location = prev.location;
+      globalThis.navigator = prev.navigator;
+    },
+  };
+}
