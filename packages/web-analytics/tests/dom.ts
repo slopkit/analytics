@@ -1,13 +1,15 @@
-export type CookieJar = { raw: string; writable: boolean };
+export type CookieJar = { raw: string; writable: boolean; writes: string[] };
 
 export function installDom(opts?: {
   href?: string;
   cookieWritable?: boolean;
+  cookieThrows?: boolean;
   https?: boolean;
 }): { cookies: CookieJar; uninstall(): void } {
   const cookies: CookieJar = {
     raw: "",
     writable: opts?.cookieWritable !== false,
+    writes: [],
   };
   const url = new URL(opts?.href ?? "https://app.example/pricing?utm_source=news");
   const prev = {
@@ -29,6 +31,8 @@ export function installDom(opts?: {
       return cookies.raw;
     },
     set(v: string) {
+      cookies.writes.push(v);
+      if (opts?.cookieThrows) throw new Error("cookie blocked");
       if (!cookies.writable) return;
       const [pair] = v.split(";");
       const [name, value] = pair.split("=");

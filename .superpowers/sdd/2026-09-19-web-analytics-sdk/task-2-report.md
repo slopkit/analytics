@@ -83,3 +83,46 @@ packages/web-analytics build`.
 ## Commit
 
 `409597d Fill web analytics identity from first-party cookies.`
+
+## Review fixes
+
+Changed `cookies.ts` so cookie reads and writes are guarded against browser
+cookie API exceptions. A throwing setter now returns `{ ok: false }`, which
+keeps the generated anonymous ID in memory and causes both event and metric
+payloads to carry `anonymousIdScope: "page"`.
+
+Expanded `identity.test.ts` to cover:
+
+- required cookie attributes and HTTPS `Secure`
+- session cookie refresh and replacement after the 30-minute expiry
+- `recordMany`
+- caller attribute precedence with identity IDs enforced
+- a throwing cookie setter
+
+The amended tests were run before the fix and produced:
+
+```text
+6 pass
+1 fail
+```
+
+The expected failure was the throwing-setter case:
+
+```text
+Expected: not.toThrow()
+Received: Error("cookie blocked")
+```
+
+After the fix:
+
+```text
+bash scripts/with-libstdcxx bun test packages/web-analytics/tests/identity.test.ts packages/web-analytics/tests/init.test.ts
+11 pass
+0 fail
+26 expect() calls
+
+bun x tsc -p packages/web-analytics/tsconfig.json
+success
+```
+
+`git diff --check` also completed without output.

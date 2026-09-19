@@ -96,4 +96,102 @@ describe("web identity", () => {
     expect(ev.type).toBe("identify");
     dom.uninstall();
   });
+
+  test("writes required cookie attributes and refreshes the session cookie", () => {
+    const dom = installDom();
+    const start = 1_700_000_000_000;
+    const originalNow = Date.now;
+    Date.now = () => start;
+    try {
+      const a = init({ host: "http://collector.test", flushIntervalMs: 0 });
+      a.close();
+    } finally {
+      Date.now = originalNow;
+    }
+    expect(dom.cookies.writes.some((write) =>
+      write.startsWith("sk_anonymous_id=") &&
+      write.includes("Path=/; SameSite=Lax; Max-Age=31536000; Secure"),
+    )).toBe(true);
+    expect(dom.cookies.writes.some((write) =>
+      write.startsWith("sk_session_started=") &&
+      write.includes("Path=/; SameSite=Lax; Max-Age=1800; Secure"),
+    )).toBe(true);
+    dom.uninstall();
+  });
+
+  test("starts a new session after expiry", () => {
+    const dom = installDom();
+    const originalNow = Date.now;
+    let now = 1_700_000_000_000;
+    Date.now = () => now;
+    try {
+      const first = init({ host: "http://collector.test", flushIntervalMs: 0 });
+      first.close();
+      const firstSession = Number(
+        dom.cookies.raw.match(/sk_session_started=([^;]+)/)?.[1],
+      );
+      now += 1_801_000;
+      const second = init({ host: "http://collector.test", flushIntervalMs: 0 });
+      second.close();
+      const secondSession = Number(
+        dom.cookies.raw.match(/sk_session_started=([^;]+)/)?.[1],
+      );
+      expect(secondSession).toBe(now);
+      expect(secondSession).not.toBe(firstSession);
+    } finally {
+      Date.now = originalNow;
+    }
+    dom.uninstall();
+  });
+
+  test("recordMany merges caller attributes while enforcing identity ids", async () => {
+    const dom = installDom();
+    const { bodies, fetchImpl } = captureFetch();
+    const a = init({
+      writeKey: "wk",
+      host: "http://collector.test",
+      flushIntervalMs: 0,
+      fetchImpl,
+    });
+    a.events.identify({ userId: "identity-user" });
+    a.metrics.recordMany([
+      {
+        name: "web.batch",
+        value: 3,
+        attributes: {
+          anonymousId: "caller-anonymous",
+          userId: "caller-user",
+          custom: "caller-wins",
+        },
+      },
+    ]);
+    await a.flush();
+    a.close();
+    const attributes = metricBody(bodies).metrics[0].attributes as Record<string, unknown>;
+    expect(attributes.anonymousId).not.toBe("caller-anonymous");
+    expect(attributes.userId).toBe("identity-user");
+    expect(attributes.custom).toBe("caller-wins");
+    dom.uninstall();
+  });
+
+  test("falls back to page-scoped identity when the cookie setter throws", async () => {
+    const dom = installDom({ cookieThrows: true });
+    const { bodies, fetchImpl } = captureFetch();
+    expect(() =>
+      init({
+        writeKey: "wk",
+        host: "http://collector.test",
+        flushIntervalMs: 0,
+        fetchImpl,
+      }),
+    ).not.toThrow();
+    const a = init({ host: "http://collector.test", flushIntervalMs: 0, fetchImpl });
+    a.events.track({ event: "Throws" });
+    await a.flush();
+    a.close();
+    expect(eventBody(bodies).batch[0].context).toMatchObject({
+      anonymousIdScope: "page",
+    });
+    dom.uninstall();
+  });
 });

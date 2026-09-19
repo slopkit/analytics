@@ -8,12 +8,17 @@ function available(): boolean {
 
 export function readCookie(name: string): string | undefined {
   if (!available()) return undefined;
-  const prefix = `${encodeURIComponent(name)}=`;
-  const part = document.cookie
-    .split("; ")
-    .find((cookie) => cookie.startsWith(prefix));
-  if (!part) return undefined;
-  return decodeURIComponent(part.slice(prefix.length));
+  try {
+    const prefix = `${encodeURIComponent(name)}=`;
+    const part = document.cookie
+      .split(";")
+      .map((cookie) => cookie.trim())
+      .find((cookie) => cookie.startsWith(prefix));
+    if (!part) return undefined;
+    return decodeURIComponent(part.slice(prefix.length));
+  } catch {
+    return undefined;
+  }
 }
 
 export function writeCookie(
@@ -26,6 +31,10 @@ export function writeCookie(
   if (typeof location !== "undefined" && location.protocol === "https:") {
     cookie += "; Secure";
   }
-  document.cookie = cookie;
-  return { ok: readCookie(name) === value };
+  try {
+    document.cookie = cookie;
+    return { ok: readCookie(name) === value };
+  } catch {
+    return { ok: false };
+  }
 }
