@@ -30,7 +30,11 @@ _Avoid_: namespace, API key (unless you mean this header), Quack token
 
 **SDK**:
 The `@slopkit/analytics` library. Apps call `createAnalytics` and POST events and metrics to a collector over HTTP. It is not the panel and it does not speak Quack.
-_Avoid_: embeddable client, Quack client, DuckDB writer
+_Avoid_: embeddable client, Quack client, DuckDB writer, web analytics
+
+**Web analytics**:
+The `@slopkit/web-analytics` browser package. It wraps the SDK, keeps identity in first-party cookies, and auto-instruments the page. The collector serves its IIFE at `/sdk.js`.
+_Avoid_: embeddable client, analytics.js, SDK (unless you mean `@slopkit/analytics`)
 
 **Event**:
 A Segment-shaped HTTP JSON record (`identify`, `track`, and the rest) stored as a row. Semi-structured fields (`properties`, `traits`, `context`) are DuckDB `VARIANT`. Apps send it over HTTP, never over Quack or the Appender.
