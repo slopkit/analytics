@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { packChunks } from "../src/chunk";
+import { jsonByteLength, packChunks } from "../src/chunk";
 import { METRIC_BATCH_MAX_BYTES } from "../src/types";
 
 describe("packChunks", () => {
@@ -23,7 +23,7 @@ describe("packChunks", () => {
     }));
     expect(chunks.length).toBeGreaterThan(1);
     for (const chunk of chunks) {
-      expect(JSON.stringify({ metrics: chunk }).length).toBeLessThanOrEqual(
+      expect(jsonByteLength({ metrics: chunk })).toBeLessThanOrEqual(
         METRIC_BATCH_MAX_BYTES,
       );
     }

@@ -1,3 +1,9 @@
+const encoder = new TextEncoder();
+
+export function jsonByteLength(value: unknown): number {
+  return encoder.encode(JSON.stringify(value)).length;
+}
+
 export function packChunks<T>(
   items: T[],
   maxBytes: number,
@@ -7,7 +13,7 @@ export function packChunks<T>(
   let current: T[] = [];
   for (const item of items) {
     const next = [...current, item];
-    if (JSON.stringify(envelope(next)).length <= maxBytes) {
+    if (jsonByteLength(envelope(next)) <= maxBytes) {
       current = next;
       continue;
     }
