@@ -14,6 +14,9 @@ const server = Bun.serve({
     if (url.pathname === "/health") return new Response("ok");
     if (url.pathname === "/api/infer") return Response.json({ events: [], metrics: [] });
     if (url.pathname === "/cache/index.json") return Response.json([]);
+    if (req.method === "POST" && url.pathname.startsWith("/api/cache/refresh")) {
+      return Response.json([]);
+    }
     if (url.pathname.startsWith("/api/cache/")) return Response.json([]);
     return distResponse(dist, url.pathname);
   },

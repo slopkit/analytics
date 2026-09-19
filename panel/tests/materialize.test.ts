@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -97,6 +98,31 @@ test("collector table copies let a union of two event scans materialize", async 
       join(dir, "cache"),
     );
     expect(entry.rows).toBe(2);
+  } finally {
+    await db.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("copies only the collector tables a query named", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pa-mat-subset-"));
+  const db = await openPanelDb(join(dir, "p.duckdb"));
+  try {
+    await db.connection.run("CREATE TABLE src_events AS SELECT 'a' AS event");
+    await db.connection.run("CREATE TABLE src_metrics AS SELECT 'm' AS name");
+    await db.connection.run("CREATE VIEW events AS SELECT * FROM src_events");
+    await db.connection.run("CREATE VIEW metrics AS SELECT * FROM src_metrics");
+    await db.connection.run("CREATE VIEW otel_spans AS SELECT 1 AS n WHERE false");
+    await db.connection.run("CREATE VIEW otel_logs AS SELECT 1 AS n WHERE false");
+    const catalog = (
+      (await db.connection.runAndReadAll("SELECT current_database() AS d")).getRowObjectsJS()[0] as {
+        d: string;
+      }
+    ).d;
+    const cache = join(dir, "cache");
+    await materializeCollectorTables(db.connection, catalog, cache, undefined, ["events"]);
+    expect(existsSync(join(cache, "events.src.parquet"))).toBe(true);
+    expect(existsSync(join(cache, "metrics.src.parquet"))).toBe(false);
   } finally {
     await db.close();
     await rm(dir, { recursive: true, force: true });

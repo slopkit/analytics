@@ -42,7 +42,7 @@ export async function buildPanelUi(repo: string, outDir = panelDistDir): Promise
   return outDir;
 }
 
-const SPA = new Set(["/", "/infer", "/events", "/metrics"]);
+const SPA = new Set(["/", "/infer", "/events", "/metrics", "/cache"]);
 
 export function distResponse(root: string, pathname: string): Response {
   const rel = SPA.has(pathname) ? "index.html" : pathname.replace(/^\/+/, "");

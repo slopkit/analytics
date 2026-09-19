@@ -20,7 +20,7 @@ describe("production UI build", () => {
     expect(js.length).toBeGreaterThan(0);
     expect(js.every((f) => !f.includes(".mdx"))).toBe(true);
     expect(html).not.toContain("crossorigin");
-    for (const route of ["/", "/events", "/metrics", "/infer"]) {
+    for (const route of ["/", "/events", "/metrics", "/infer", "/cache"]) {
       const res = distResponse(out, route);
       expect(res.status).toBe(200);
       expect(res.headers.get("content-type")).toContain("text/html");

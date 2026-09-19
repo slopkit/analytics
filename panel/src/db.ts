@@ -121,6 +121,18 @@ export async function bindInstanceCatalog(
   return catalog.d;
 }
 
+export async function reattachCollector(
+  connection: DuckDBConnection,
+  opts: { quackUri: string; token: string; filePath?: string },
+) {
+  try {
+    await connection.run("DETACH _src");
+  } catch {
+    /* not attached */
+  }
+  await attachCollector(connection, opts, "_src");
+}
+
 export async function rebindInstanceSource(
   connection: DuckDBConnection,
   instance: string,
@@ -132,12 +144,7 @@ export async function rebindInstanceSource(
       `DROP VIEW IF EXISTS ${normalizedInstance}.collector.${table}`,
     );
   }
-  try {
-    await connection.run("DETACH _src");
-  } catch {
-    /* not attached */
-  }
-  await attachCollector(connection, opts, "_src");
+  await reattachCollector(connection, opts);
   for (const table of ["events", "metrics", "otel_spans", "otel_logs"]) {
     await connection.run(
       `CREATE VIEW ${normalizedInstance}.collector.${table} AS SELECT * FROM _src.${normalizedInstance}.${table}`,

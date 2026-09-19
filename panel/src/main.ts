@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import { loadPanelConfig, type PanelConfig } from "./config";
 import { bindInstanceCatalog, openPanelDb } from "./db";
 import { ensurePanelRepo, repoHead } from "./git";
+import { readIndex } from "./cache";
 import { refresh, startPanelHttp, type PanelState } from "./http";
 import { buildPanelUi, existingPanelDist, panelDistDir } from "./ui_dist";
 import { startVite } from "./vite";
@@ -26,7 +27,7 @@ async function bootPanel(cfg: PanelConfig): Promise<{ state: PanelState; ui: { v
     token: cfg.quackToken,
     filePath: cfg.collectorDuckdbPath || undefined,
   });
-  const state: PanelState = { cfg, db, panelCatalog, entries: [] };
+  const state: PanelState = { cfg, db, panelCatalog, entries: readIndex(cfg.cacheDir) };
   await refresh(state);
   const cached = existingPanelDist(panelDistDir, repoHead(cfg.repoRoot));
   const ui =

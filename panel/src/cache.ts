@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
 
@@ -8,7 +8,44 @@ export type CacheEntry = {
   bytes: number;
   rows: number;
   path: string;
+  status: "ok" | "error";
+  lastAttemptAt: string;
+  lastSuccessAt: string | null;
+  lastError: string | null;
 };
+
+export function cacheEntryFromSuccess(
+  _prev: CacheEntry | undefined,
+  entry: Pick<CacheEntry, "name" | "generation" | "bytes" | "rows" | "path">,
+  now: string,
+): CacheEntry {
+  return {
+    ...entry,
+    status: "ok",
+    lastAttemptAt: now,
+    lastSuccessAt: now,
+    lastError: null,
+  };
+}
+
+export function cacheEntryFromError(
+  prev: CacheEntry | undefined,
+  name: string,
+  error: string,
+  now: string,
+): CacheEntry {
+  return {
+    name,
+    generation: prev?.generation ?? 0,
+    bytes: prev?.bytes ?? 0,
+    rows: prev?.rows ?? 0,
+    path: prev?.path ?? "",
+    status: "error",
+    lastAttemptAt: now,
+    lastSuccessAt: prev?.lastSuccessAt ?? null,
+    lastError: error,
+  };
+}
 
 export function shouldFetch(
   entry: CacheEntry,
@@ -49,6 +86,35 @@ async function copySqlToParquet(connection: DuckDBConnection, sql: string, dest:
 
 export const COLLECTOR_TABLES = ["events", "metrics", "otel_spans", "otel_logs"] as const;
 
+export type CollectorTable = (typeof COLLECTOR_TABLES)[number];
+
+function walkJson(node: unknown, visit: (o: Record<string, unknown>) => void) {
+  if (!node || typeof node !== "object") return;
+  if (Array.isArray(node)) {
+    for (const item of node) walkJson(item, visit);
+    return;
+  }
+  const o = node as Record<string, unknown>;
+  visit(o);
+  for (const value of Object.values(o)) walkJson(value, visit);
+}
+
+export async function referencedCollectorTables(
+  connection: DuckDBConnection,
+  sql: string,
+): Promise<CollectorTable[]> {
+  const escaped = sql.replace(/'/g, "''");
+  const reader = await connection.runAndReadAll(`SELECT json_serialize_sql('${escaped}') AS j`);
+  const raw = (reader.getRowObjectsJS()[0] as { j: string }).j;
+  const ast = JSON.parse(raw) as { error?: boolean };
+  if (ast.error) return [];
+  const names = new Set<string>();
+  walkJson(ast, (o) => {
+    if (o.type === "BASE_TABLE" && typeof o.table_name === "string") names.add(o.table_name);
+  });
+  return COLLECTOR_TABLES.filter((table) => names.has(table));
+}
+
 const LIVE_SOURCE = /^_src\.[A-Za-z_][A-Za-z0-9_]*$/;
 
 export async function materializeCollectorTables(
@@ -56,12 +122,13 @@ export async function materializeCollectorTables(
   panelCatalog: string,
   cacheDir: string,
   liveFrom?: string,
+  tables: readonly CollectorTable[] = COLLECTOR_TABLES,
 ) {
   if (liveFrom !== undefined && !LIVE_SOURCE.test(liveFrom)) {
     throw new Error(`invalid live source ${liveFrom}`);
   }
   mkdirSync(cacheDir, { recursive: true });
-  for (const table of COLLECTOR_TABLES) {
+  for (const table of tables) {
     const tmp = join(cacheDir, `.${table}.src.parquet.tmp`);
     const dest = join(cacheDir, `${table}.src.parquet`);
     const source = liveFrom ? `${liveFrom}.${table}` : table;
@@ -103,10 +170,36 @@ export async function materialize(
   const rows = Number((count.getRowObjectsJS()[0] as { n: number }).n);
   renameSync(tmp, dest);
   const bytes = statSync(dest).size;
-  return { name, generation, bytes, rows, path: dest };
+  return cacheEntryFromSuccess(undefined, { name, generation, bytes, rows, path: dest }, new Date().toISOString());
 }
 
 export function writeIndex(cacheDir: string, entries: CacheEntry[]) {
   mkdirSync(cacheDir, { recursive: true });
   writeFileSync(join(cacheDir, "index.json"), JSON.stringify(entries, null, 2));
+}
+
+function asCacheEntry(raw: unknown): CacheEntry | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.name !== "string") return null;
+  return {
+    name: o.name,
+    generation: Number(o.generation) || 0,
+    bytes: Number(o.bytes) || 0,
+    rows: Number(o.rows) || 0,
+    path: typeof o.path === "string" ? o.path : "",
+    status: o.status === "error" ? "error" : "ok",
+    lastAttemptAt: typeof o.lastAttemptAt === "string" ? o.lastAttemptAt : "",
+    lastSuccessAt: typeof o.lastSuccessAt === "string" ? o.lastSuccessAt : null,
+    lastError: typeof o.lastError === "string" ? o.lastError : null,
+  };
+}
+
+export function readIndex(cacheDir: string): CacheEntry[] {
+  try {
+    const raw = JSON.parse(readFileSync(join(cacheDir, "index.json"), "utf8")) as unknown;
+    return Array.isArray(raw) ? raw.map(asCacheEntry).filter((e): e is CacheEntry => e !== null) : [];
+  } catch {
+    return [];
+  }
 }

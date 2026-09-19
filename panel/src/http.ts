@@ -1,8 +1,16 @@
 import type { ViteDevServer } from "vite";
 import { applyCatalogViews, loadCatalog } from "./catalog";
-import { materialize, materializeCollectorTables, shouldFetch, writeIndex, type CacheEntry } from "./cache";
+import {
+  cacheEntryFromError,
+  materialize,
+  materializeCollectorTables,
+  referencedCollectorTables,
+  shouldFetch,
+  writeIndex,
+  type CacheEntry,
+} from "./cache";
 import type { PanelConfig } from "./config";
-import { applyHouseMacros, rebindInstanceSource, type PanelDb } from "./db";
+import { applyHouseMacros, reattachCollector, type PanelDb } from "./db";
 import { inferEvents, inferMetrics, promoteEvent, promoteMetric } from "./infer";
 import { discoverQueries } from "./queries";
 import { distResponse } from "./ui_dist";
@@ -15,34 +23,62 @@ export type PanelState = {
   entries: CacheEntry[];
 };
 
-async function refresh(state: PanelState) {
+async function refresh(state: PanelState, name?: string) {
   await applyHouseMacros(state.db.connection);
-  await rebindInstanceSource(state.db.connection, state.cfg.instance, {
+  await reattachCollector(state.db.connection, {
     quackUri: state.cfg.quackUri,
     token: state.cfg.quackToken,
     filePath: state.cfg.collectorDuckdbPath || undefined,
   });
-  await materializeCollectorTables(
-    state.db.connection,
-    state.panelCatalog,
-    state.cfg.cacheDir,
-    `_src.${state.cfg.instance}`,
-  );
-  await applyCatalogViews(state.db.connection, loadCatalog(state.cfg.repoRoot));
   const queries = discoverQueries(state.cfg.repoRoot);
-  const entries: CacheEntry[] = [];
-  for (const q of queries) {
-    entries.push(
-      await materialize(
-        state.db.connection,
-        state.panelCatalog,
-        q.name,
-        q.sql,
-        state.cfg.cacheDir,
-        (state.entries.find((e) => e.name === q.name)?.generation ?? 0) + 1,
-      ),
+  const selected = name ? queries.filter((q) => q.name === name) : queries;
+  if (name && selected.length === 0) {
+    throw new Error(`unknown cache ${name}`);
+  }
+  const tables = [
+    ...new Set(
+      (
+        await Promise.all(selected.map((q) => referencedCollectorTables(state.db.connection, q.sql)))
+      ).flat(),
+    ),
+  ];
+  if (tables.length) {
+    await materializeCollectorTables(
+      state.db.connection,
+      state.panelCatalog,
+      state.cfg.cacheDir,
+      `_src.${state.cfg.instance}`,
+      tables,
     );
   }
+  await applyCatalogViews(state.db.connection, loadCatalog(state.cfg.repoRoot));
+  const prevByName = new Map(state.entries.map((e) => [e.name, e]));
+  const updated = new Map<string, CacheEntry>();
+  for (const q of selected) {
+    const prev = prevByName.get(q.name);
+    try {
+      updated.set(
+        q.name,
+        await materialize(
+          state.db.connection,
+          state.panelCatalog,
+          q.name,
+          q.sql,
+          state.cfg.cacheDir,
+          (prev?.generation ?? 0) + 1,
+        ),
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      updated.set(q.name, cacheEntryFromError(prev, q.name, message, new Date().toISOString()));
+    }
+  }
+  const entries = name
+    ? [
+        ...state.entries.filter((e) => !updated.has(e.name)),
+        ...selected.map((q) => updated.get(q.name)!),
+      ]
+    : selected.map((q) => updated.get(q.name)!);
   writeIndex(state.cfg.cacheDir, entries);
   state.entries = entries;
 }
@@ -123,6 +159,21 @@ async function panelFetch(state: PanelState, ui: PanelUi, req: Request, url: URL
       if (url.pathname === "/cache/index.json") {
         return Response.json(state.entries);
       }
+      if (req.method === "POST" && url.pathname === "/api/cache/refresh") {
+        await refresh(state);
+        return Response.json(state.entries);
+      }
+      if (req.method === "POST" && url.pathname.startsWith("/api/cache/refresh/")) {
+        const name = url.pathname.slice("/api/cache/refresh/".length);
+        try {
+          await refresh(state, name);
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          if (message.startsWith("unknown cache ")) return new Response("missing", { status: 404 });
+          throw err;
+        }
+        return Response.json(state.entries);
+      }
       if (url.pathname.startsWith("/api/cache/")) {
         const name = url.pathname.slice("/api/cache/".length);
         const entry = state.entries.find((e) => e.name === name);
@@ -142,7 +193,8 @@ async function panelFetch(state: PanelState, ui: PanelUi, req: Request, url: URL
         url.pathname === "/" ||
         url.pathname === "/infer" ||
         url.pathname === "/events" ||
-        url.pathname === "/metrics"
+        url.pathname === "/metrics" ||
+        url.pathname === "/cache"
       ) {
         return vitePage(ui.vite, url.pathname);
       }
