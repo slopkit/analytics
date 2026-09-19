@@ -19,6 +19,29 @@ const TYPE_BY_PATH: Record<string, string> = {
   "/v1/alias": "alias",
 };
 
+const CORS_HEADERS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "authorization, content-type",
+};
+
+function isIngestCorsPath(pathname: string): boolean {
+  return pathname === "/health" || pathname.startsWith("/v1/");
+}
+
+function withCors(res: Response, pathname: string): Response {
+  if (!isIngestCorsPath(pathname)) return res;
+  const headers = new Headers(res.headers);
+  for (const [key, value] of Object.entries(CORS_HEADERS)) {
+    headers.set(key, value);
+  }
+  return new Response(res.body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers,
+  });
+}
+
 export function startCollectorHttp(
   cfg: CollectorConfig,
   db: CollectorDb,
@@ -58,8 +81,11 @@ export function startCollectorHttp(
     port: cfg.httpPort,
     async fetch(req) {
       const url = new URL(req.url);
+      if (isIngestCorsPath(url.pathname) && req.method === "OPTIONS") {
+        return new Response(null, { status: 204, headers: CORS_HEADERS });
+      }
       if (req.method === "GET" && url.pathname === "/health") {
-        return new Response("ok");
+        return withCors(new Response("ok"), url.pathname);
       }
       if (shouldProxyQuack(url.pathname, cfg.quackProxy)) {
         return proxyQuack(req, cfg.quackUri, {
@@ -69,59 +95,62 @@ export function startCollectorHttp(
           servedToken: cfg.servedQuackToken,
         });
       }
-      if (req.method !== "POST") {
-        return new Response("not found", { status: 404 });
-      }
-      const resolved = resolveInstance(
-        req.headers.get("authorization"),
-        cfg.instanceByKey,
-        cfg.defaultInstance,
-      );
-      if (!resolved.ok) {
-        return new Response("unauthorized", { status: 401 });
-      }
-      const raw = await req.arrayBuffer();
-      if (validateBodySize(raw.byteLength, url.pathname) === "too_large") {
-        return new Response("too large", { status: 413 });
-      }
-      let body: unknown;
-      try {
-        body = JSON.parse(new TextDecoder().decode(raw));
-      } catch {
-        return new Response("invalid json", { status: 400 });
-      }
-      const now = new Date();
-      let resolvedRows: number;
-      try {
-        resolvedRows = await handleRoute(
-          url.pathname,
-          body,
-          now,
-          resolved.instance,
-          cfg,
-          db,
+      const respond = async (): Promise<Response> => {
+        if (req.method !== "POST") {
+          return new Response("not found", { status: 404 });
+        }
+        const resolved = resolveInstance(
+          req.headers.get("authorization"),
+          cfg.instanceByKey,
+          cfg.defaultInstance,
         );
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "error";
-        if (msg.startsWith("400:")) {
-          return new Response(msg.slice(4), { status: 400 });
+        if (!resolved.ok) {
+          return new Response("unauthorized", { status: 401 });
         }
-        return new Response("persist failed", { status: 503 });
-      }
-      try {
-        await ensureSchemaOnce(resolved.instance);
-        if (resolvedRows > 0) {
-          await db.connection.run("CHECKPOINT");
-          await notifyInstancePanels(
-            cfg.panelNotifyUrls,
+        const raw = await req.arrayBuffer();
+        if (validateBodySize(raw.byteLength, url.pathname) === "too_large") {
+          return new Response("too large", { status: 413 });
+        }
+        let body: unknown;
+        try {
+          body = JSON.parse(new TextDecoder().decode(raw));
+        } catch {
+          return new Response("invalid json", { status: 400 });
+        }
+        const now = new Date();
+        let resolvedRows: number;
+        try {
+          resolvedRows = await handleRoute(
+            url.pathname,
+            body,
+            now,
             resolved.instance,
-            fetchImpl,
+            cfg,
+            db,
           );
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "error";
+          if (msg.startsWith("400:")) {
+            return new Response(msg.slice(4), { status: 400 });
+          }
+          return new Response("persist failed", { status: 503 });
         }
-        return Response.json({ success: true });
-      } catch {
-        return new Response("persist failed", { status: 503 });
-      }
+        try {
+          await ensureSchemaOnce(resolved.instance);
+          if (resolvedRows > 0) {
+            await db.connection.run("CHECKPOINT");
+            await notifyInstancePanels(
+              cfg.panelNotifyUrls,
+              resolved.instance,
+              fetchImpl,
+            );
+          }
+          return Response.json({ success: true });
+        } catch {
+          return new Response("persist failed", { status: 503 });
+        }
+      };
+      return withCors(await respond(), url.pathname);
     },
   });
   return {
