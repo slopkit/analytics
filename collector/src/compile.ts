@@ -1,6 +1,5 @@
-import { chmodSync, cpSync, existsSync, mkdirSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 
 export type CollectorCompileId =
   | "linux-x64"
@@ -58,10 +57,22 @@ export function collectorCompileArgv(
 
 export function collectorBindingDir(
   id: CollectorCompileId,
-  requireImpl: NodeRequire = createRequire(import.meta.url),
+  root = join(import.meta.dir, "../.."),
 ): string {
-  const pkg = `@duckdb/node-bindings-${collectorBindingId(id)}/package.json`;
-  return dirname(requireImpl.resolve(pkg));
+  const binding = collectorBindingId(id);
+  const name = `@duckdb/node-bindings-${binding}`;
+  const bunDir = join(root, "node_modules/.bun");
+  const prefix = `@duckdb+node-bindings-${binding}@`;
+  if (existsSync(bunDir)) {
+    for (const entry of readdirSync(bunDir)) {
+      if (!entry.startsWith(prefix) || entry.includes("-musl@")) continue;
+      const dir = join(bunDir, entry, "node_modules", name);
+      if (existsSync(join(dir, "package.json"))) return dir;
+    }
+  }
+  const hoisted = join(root, "node_modules", name);
+  if (existsSync(join(hoisted, "package.json"))) return hoisted;
+  throw new Error(`missing DuckDB binding ${name}`);
 }
 
 export function packCollectorRuntime(
@@ -102,7 +113,7 @@ export function compileCollectorTarget(
     throw new Error(`compile ${id} failed:\n${result.stdout}${result.stderr}`);
   }
   chmodSync(outfile, 0o755);
-  packCollectorRuntime(id, outDir);
+  packCollectorRuntime(id, outDir, collectorBindingDir(id, cwd));
   return outfile;
 }
 

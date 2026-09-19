@@ -2,9 +2,11 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import {
   COLLECTOR_COMPILE_IDS,
   collectorArtifactName,
+  collectorBindingDir,
   collectorBindingId,
   collectorCompileArgv,
   collectorRuntimeFiles,
@@ -46,6 +48,16 @@ describe("collector compile matrix", () => {
       "duckdb.node",
       "libduckdb.dylib",
     ]);
+  });
+
+  test("resolves each DuckDB binding from the repo root", () => {
+    for (const id of COLLECTOR_COMPILE_IDS) {
+      const dir = collectorBindingDir(id);
+      expect(existsSync(join(dir, "package.json"))).toBe(true);
+      for (const file of collectorRuntimeFiles(id)) {
+        expect(existsSync(join(dir, file))).toBe(true);
+      }
+    }
   });
 
   test("packs the DuckDB binding files into a runtime tarball", () => {
