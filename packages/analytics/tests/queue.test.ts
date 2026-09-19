@@ -104,6 +104,54 @@ describe("createAnalytics queue", () => {
     ]);
   });
 
+  test("drops events without identity or track name without affecting valid siblings", async () => {
+    const posts: unknown[] = [];
+    const analytics = createAnalytics({
+      host: "http://collector.test",
+      flushIntervalMs: 0,
+      fetchImpl: async (_input, init) => {
+        posts.push(JSON.parse(String(init?.body)));
+        return new Response("ok", { status: 200 });
+      },
+    });
+    analytics.events.track({ event: "No identity" });
+    analytics.events.identify({ anonymousId: "" });
+    analytics.events.track({ userId: "u1" });
+    analytics.events.track({ event: "Valid", userId: "u1" });
+    await analytics.flush();
+    analytics.close();
+
+    expect(posts).toEqual([
+      {
+        batch: [expect.objectContaining({ event: "Valid", userId: "u1" })],
+      },
+    ]);
+  });
+
+  test("drops metric values that are not finite numbers", async () => {
+    const posts: unknown[] = [];
+    const analytics = createAnalytics({
+      host: "http://collector.test",
+      flushIntervalMs: 0,
+      fetchImpl: async (_input, init) => {
+        posts.push(JSON.parse(String(init?.body)));
+        return new Response("ok", { status: 200 });
+      },
+    });
+    analytics.metrics.record("string", "1" as unknown as number);
+    analytics.metrics.record("null", null as unknown as number);
+    analytics.metrics.record("false", false as unknown as number);
+    analytics.metrics.record("valid", 1);
+    await analytics.flush();
+    analytics.close();
+
+    expect(posts).toEqual([
+      {
+        metrics: [expect.objectContaining({ name: "valid", value: 1 })],
+      },
+    ]);
+  });
+
   test("drops metrics that fit alone but not their envelope", async () => {
     const posts: unknown[] = [];
     const analytics = createAnalytics({
@@ -215,19 +263,22 @@ describe("createAnalytics flush errors", () => {
       addEventListener() {},
       removeEventListener() {},
     } as unknown as Document;
-    let keepalive: boolean | undefined;
-    const analytics = createAnalytics({
-      host: "http://collector.test",
-      flushIntervalMs: 0,
-      fetchImpl: async (_input, init) => {
-        keepalive = Boolean(init?.keepalive);
-        return new Response(JSON.stringify({ success: true }), { status: 200 });
-      },
-    });
-    analytics.events.track({ event: "E", userId: "u1" });
-    await analytics.flush();
-    analytics.close();
-    expect(keepalive).toBe(true);
-    globalThis.document = prev;
+    try {
+      let keepalive: boolean | undefined;
+      const analytics = createAnalytics({
+        host: "http://collector.test",
+        flushIntervalMs: 0,
+        fetchImpl: async (_input, init) => {
+          keepalive = Boolean(init?.keepalive);
+          return new Response(JSON.stringify({ success: true }), { status: 200 });
+        },
+      });
+      analytics.events.track({ event: "E", userId: "u1" });
+      await analytics.flush();
+      analytics.close();
+      expect(keepalive).toBe(true);
+    } finally {
+      globalThis.document = prev;
+    }
   });
 });

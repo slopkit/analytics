@@ -22,15 +22,18 @@ describe("bindPageLifecycle", () => {
     const prevWin = globalThis.window;
     globalThis.document = target as unknown as Document;
     globalThis.window = target as unknown as Window;
-    const stop = bindPageLifecycle(flushQuiet);
-    listeners.get("pagehide")?.(new Event("pagehide"));
-    target.visibilityState = "hidden";
-    listeners.get("visibilitychange")?.(new Event("visibilitychange"));
-    expect(hits).toEqual(["flush", "flush"]);
-    stop();
-    expect(listeners.size).toBe(0);
-    globalThis.document = prevDoc;
-    globalThis.window = prevWin;
+    try {
+      const stop = bindPageLifecycle(flushQuiet);
+      listeners.get("pagehide")?.(new Event("pagehide"));
+      target.visibilityState = "hidden";
+      listeners.get("visibilitychange")?.(new Event("visibilitychange"));
+      expect(hits).toEqual(["flush", "flush"]);
+      stop();
+      expect(listeners.size).toBe(0);
+    } finally {
+      globalThis.document = prevDoc;
+      globalThis.window = prevWin;
+    }
   });
 });
 

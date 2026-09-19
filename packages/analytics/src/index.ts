@@ -31,6 +31,13 @@ function trimHost(host: string): string {
   return host.replace(/\/+$/, "");
 }
 
+/**
+ * Create an analytics client for a local or hosted collector.
+ *
+ * Local daemon: pass `LOCAL_COLLECTOR`. Omit `writeKey` when that collector
+ * has no key map.
+ * Hosted collector: pass the public `/v1` origin and the instance write key.
+ */
 export function createAnalytics(opts: AnalyticsOptions) {
   const host = trimHost(opts.host);
   const fetchImpl = opts.fetchImpl ?? fetch;
@@ -39,7 +46,16 @@ export function createAnalytics(opts: AnalyticsOptions) {
   let queue: Queued[] = [];
 
   function enqueue(kind: Kind, body: Record<string, unknown>) {
-    if (kind === "metric" && !Number.isFinite(Number(body.value))) return;
+    if (kind === "metric" && (typeof body.value !== "number" || !Number.isFinite(body.value))) {
+      return;
+    }
+    if (kind === "event") {
+      const hasIdentity = Boolean(body.userId) || Boolean(body.anonymousId);
+      if (!hasIdentity) return;
+      if (body.type === "track" && (typeof body.event !== "string" || body.event.trim() === "")) {
+        return;
+      }
+    }
     const next = { ...body };
     if (!next.messageId) next.messageId = crypto.randomUUID();
     if (kind === "event" && !next.timestamp) next.timestamp = new Date().toISOString();
