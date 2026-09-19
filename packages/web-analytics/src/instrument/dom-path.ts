@@ -35,7 +35,7 @@ export function jsonByteLength(value: unknown): number {
 }
 
 type ClickProperties = {
-  class: string[];
+  class: string;
   text: string;
   href: string;
   domPath: DomPathStep[];
@@ -49,6 +49,10 @@ function capClassTokens(tokens: string[]): string[] {
   return tokens
     .slice(0, 8)
     .map((token) => Array.from(token).slice(0, 64).join(""));
+}
+
+function capClassName(className: string): string {
+  return capClassTokens(className.split(/\s+/).filter(Boolean)).join(" ");
 }
 
 function shortenField(
@@ -70,7 +74,7 @@ function shortenField(
 
 export function fitClickEvent<T extends ClickEvent>(body: T): T | null {
   const properties = body.properties;
-  properties.class = capClassTokens(properties.class);
+  properties.class = capClassName(properties.class);
   for (const step of properties.domPath) {
     step.class = capClassTokens(step.class);
   }

@@ -79,6 +79,7 @@ export function packCollectorRuntime(
   id: CollectorCompileId,
   outDir: string,
   bindingDir = collectorBindingDir(id),
+  cwd = join(import.meta.dir, "../.."),
 ): string {
   const runtimeDir = join(outDir, `${collectorArtifactName(id)}.runtime`);
   mkdirSync(runtimeDir, { recursive: true });
@@ -89,6 +90,13 @@ export function packCollectorRuntime(
     }
     cpSync(src, join(runtimeDir, file));
   }
+  const sdk = join(cwd, "packages/web-analytics/dist/sdk.js");
+  if (!existsSync(sdk)) {
+    throw new Error(
+      "missing packages/web-analytics/dist/sdk.js; build @slopkit/web-analytics",
+    );
+  }
+  cpSync(sdk, join(runtimeDir, "sdk.js"));
   const archive = `${runtimeDir}.tar.gz`;
   const tar = Bun.spawnSync(["tar", "-czf", archive, "-C", runtimeDir, "."]);
   if (tar.exitCode !== 0) {
@@ -113,7 +121,7 @@ export function compileCollectorTarget(
     throw new Error(`compile ${id} failed:\n${result.stdout}${result.stderr}`);
   }
   chmodSync(outfile, 0o755);
-  packCollectorRuntime(id, outDir, collectorBindingDir(id, cwd));
+  packCollectorRuntime(id, outDir, collectorBindingDir(id, cwd), cwd);
   return outfile;
 }
 

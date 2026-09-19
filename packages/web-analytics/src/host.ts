@@ -2,7 +2,8 @@ let scriptOrigin: string | undefined;
 
 export function captureScriptOrigin(src?: string | null): void {
   if (!src) return;
-  scriptOrigin = new URL(src).origin;
+  const base = typeof location === "undefined" ? undefined : location.href;
+  scriptOrigin = new URL(src, base).origin;
 }
 
 export function resetScriptOrigin(): void {

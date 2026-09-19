@@ -21,7 +21,38 @@ function isElement(target: EventTarget | null): target is Element {
 function textFor(element: Element): string {
   const tag = element.tagName.toLowerCase();
   if (tag === "input" || tag === "textarea" || tag === "select") return "";
-  return Array.from(element.textContent ?? "").slice(0, 256).join("");
+  const innerText = (element as HTMLElement).innerText;
+  if (typeof innerText === "string") {
+    return Array.from(innerText).slice(0, 256).join("");
+  }
+
+  let text = "";
+  const visit = (node: Node) => {
+    if (Array.from(text).length >= 256) return;
+    if (node.nodeType === 3) {
+      text += node.textContent ?? "";
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const child = node as Element;
+    const style = child.getAttribute("style") ?? "";
+    const computed =
+      typeof getComputedStyle === "undefined" ? undefined : getComputedStyle(child);
+    if (
+      child.hasAttribute("hidden") ||
+      child.getAttribute("aria-hidden") === "true" ||
+      computed?.display === "none" ||
+      computed?.visibility === "hidden" ||
+      /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\s*(?:;|$)/i.test(
+        style,
+      )
+    ) {
+      return;
+    }
+    for (const nested of child.childNodes) visit(nested);
+  };
+  for (const child of element.childNodes) visit(child);
+  return Array.from(text).slice(0, 256).join("");
 }
 
 export function buildClickProperties(
@@ -39,7 +70,7 @@ export function buildClickProperties(
     tag: target.tagName.toLowerCase(),
     id: target.id || null,
     name: target.getAttribute("name"),
-    class: Array.from(target.classList),
+    class: target.className,
     text: textFor(target),
     href,
     path: typeof location === "undefined" ? "" : location.pathname,
@@ -58,6 +89,7 @@ export function bindClicks(client: ClickClient, identity: Identity): () => void 
     try {
       if (!active || !isElement(event.target)) return;
       if (event.target.closest?.("input[type=password]")) return;
+      identity.touchSession();
       const body = fitClickEvent({
         event: "Click",
         properties: buildClickProperties(event.target, {

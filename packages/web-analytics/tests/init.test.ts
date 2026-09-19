@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { captureScriptOrigin, init, resetWebAnalyticsForTests } from "../src/index";
+import { installDom } from "./dom";
 
 afterEach(() => {
   resetWebAnalyticsForTests();
@@ -26,6 +27,17 @@ describe("init", () => {
     await a.flush();
     expect(posts[0]).toBe("https://collector.example/v1/batch");
     a.close();
+  });
+
+  test("a relative sdk.js URL resolves against the page URL", () => {
+    const dom = installDom({ href: "https://collector.example/docs/start" });
+    try {
+      expect(() => captureScriptOrigin("/sdk.js")).not.toThrow();
+      const a = init({ flushIntervalMs: 0 });
+      a.close();
+    } finally {
+      dom.uninstall();
+    }
   });
 
   test("opts.host is required for npm-style init without a script origin", () => {

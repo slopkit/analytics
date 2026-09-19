@@ -5,12 +5,16 @@ import { bindClicks } from "../src/instrument/clicks";
 import { installDom } from "./dom";
 
 class StubElement {
+  readonly nodeType = 1;
   readonly tagName: string;
   readonly children: StubElement[] = [];
+  readonly childNodes: Array<StubElement | { nodeType: 3; textContent: string }> = [];
   parentElement: StubElement | null = null;
   id: string;
   classList: string[];
+  className: string;
   textContent: string;
+  innerText?: string;
   private readonly attributes: Record<string, string>;
 
   constructor(
@@ -19,24 +23,37 @@ class StubElement {
       id?: string;
       class?: string[];
       text?: string;
+      innerText?: string;
+      useInnerText?: boolean;
       attributes?: Record<string, string>;
     } = {},
   ) {
     this.tagName = tag.toUpperCase();
     this.id = opts.id ?? "";
     this.classList = opts.class ?? [];
+    this.className = this.classList.join(" ");
     this.textContent = opts.text ?? "";
+    this.innerText =
+      opts.useInnerText === false ? undefined : opts.innerText ?? opts.text ?? "";
+    if (opts.text) {
+      this.childNodes.push({ nodeType: 3, textContent: opts.text });
+    }
     this.attributes = opts.attributes ?? {};
   }
 
   append(child: StubElement): StubElement {
     child.parentElement = this;
     this.children.push(child);
+    this.childNodes.push(child);
     return child;
   }
 
   getAttribute(name: string): string | null {
     return this.attributes[name] ?? null;
+  }
+
+  hasAttribute(name: string): boolean {
+    return Object.hasOwn(this.attributes, name);
   }
 
   closest(selector: string): StubElement | null {
@@ -111,7 +128,8 @@ describe("click instrumentation", () => {
     const link = main.append(new StubElement("a", {
       id: "go",
       class: ["btn", "primary"],
-      text: "Go",
+      text: "Go hidden",
+      innerText: "Go",
       attributes: {
         href: "https://other.example/x",
         name: "pricing-cta",
@@ -129,7 +147,7 @@ describe("click instrumentation", () => {
         tag: "a",
         id: "go",
         name: "pricing-cta",
-        class: ["btn", "primary"],
+        class: "btn primary",
         text: "Go",
         href: "https://other.example/x",
         path: "/pricing",
@@ -159,6 +177,24 @@ describe("click instrumentation", () => {
     await client.flush();
 
     expect(posted.filter((event) => event.event === "Click")).toHaveLength(0);
+  });
+
+  test("text fallback excludes hidden descendants", async () => {
+    const posted: PostedEvent[] = [];
+    const client = await startPage(posted);
+    const button = new StubElement("button", { useInnerText: false });
+    button.append(new StubElement("span", { text: "Visible" }));
+    button.append(new StubElement("span", {
+      text: "Hidden",
+      attributes: { hidden: "" },
+    }));
+
+    dom.dispatchDocument("click", { target: button } as unknown as Event);
+    await client.flush();
+
+    expect(posted.find((event) => event.event === "Click")?.properties?.text).toBe(
+      "Visible",
+    );
   });
 
   test("huge class lists still flush under the single-item byte budget", async () => {

@@ -28,7 +28,9 @@ function metricBody(bodies: unknown[]) {
 
 describe("web identity", () => {
   test("cookie identity is sent on page and metrics and omits anonymousIdScope", async () => {
-    const dom = installDom();
+    const dom = installDom({
+      href: "https://app.example/pricing?q=team&utm_source=news&utm_medium=email&utm_campaign=launch&utm_term=analytics&utm_content=hero",
+    });
     const { bodies, fetchImpl } = captureFetch();
     const a = init({
       writeKey: "wk",
@@ -43,9 +45,25 @@ describe("web identity", () => {
     const batch = eventBody(bodies).batch[0];
     expect(batch.anonymousId).toMatch(/^[0-9a-f-]{36}$/i);
     expect(batch.context).toMatchObject({
-      page: { path: "/pricing" },
+      page: {
+        path: "/pricing",
+        url: "https://app.example/pricing?q=team&utm_source=news&utm_medium=email&utm_campaign=launch&utm_term=analytics&utm_content=hero",
+        title: "Pricing",
+        referrer: "https://google.com/",
+        search: "?q=team&utm_source=news&utm_medium=email&utm_campaign=launch&utm_term=analytics&utm_content=hero",
+      },
       userAgent: "TestUA",
-      library: { name: "@slopkit/web-analytics" },
+      locale: "en-US",
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      screen: { width: 1440, height: 900, density: 2 },
+      campaign: {
+        utm_source: "news",
+        utm_medium: "email",
+        utm_campaign: "launch",
+        utm_term: "analytics",
+        utm_content: "hero",
+      },
+      library: { name: "@slopkit/web-analytics", version: "0.1.0" },
     });
     expect((batch.context as { anonymousIdScope?: string }).anonymousIdScope).toBeUndefined();
     expect(dom.cookies.raw).toContain("sk_anonymous_id=");
@@ -148,18 +166,45 @@ describe("web identity", () => {
   test("touchSession slides the existing session start", () => {
     const dom = installDom();
     const originalNow = Date.now;
-    Date.now = () => 1_700_000_000_000;
+    let now = 1_700_000_000_000;
+    Date.now = () => now;
     try {
       const identity = createIdentity();
       dom.cookies.writes.length = 0;
       identity.touchSession();
+      now += 1_801_000;
+      identity.touchSession();
+      expect(identity.sessionStarted).toBe(now);
     } finally {
       Date.now = originalNow;
     }
-    expect(dom.cookies.writes).toHaveLength(1);
+    expect(dom.cookies.writes).toHaveLength(2);
     expect(dom.cookies.writes[0]).toMatch(
       /^sk_session_started=1700000000000; Path=\/; SameSite=Lax; Max-Age=1800; Secure$/,
     );
+    expect(dom.cookies.writes[1]).toMatch(
+      /^sk_session_started=1700001801000; Path=\/; SameSite=Lax; Max-Age=1800; Secure$/,
+    );
+    dom.uninstall();
+  });
+
+  test("a late metric signal rolls over and refreshes the session cookie", () => {
+    const dom = installDom();
+    const originalNow = Date.now;
+    let now = 1_700_000_000_000;
+    Date.now = () => now;
+    try {
+      const a = init({ host: "http://collector.test", flushIntervalMs: 0 });
+      dom.cookies.writes.length = 0;
+      now += 1_801_000;
+      a.metrics.record("web.vital.lcp", 1200);
+      expect(dom.cookies.writes).toContain(
+        "sk_session_started=1700001801000; Path=/; SameSite=Lax; Max-Age=1800; Secure",
+      );
+      a.close();
+    } finally {
+      Date.now = originalNow;
+    }
     dom.uninstall();
   });
 

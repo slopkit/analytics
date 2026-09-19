@@ -37,13 +37,20 @@ function pageContext(): Record<string, unknown> {
   }
   const url = new URL(location.href);
   const campaign: Record<string, string> = {};
-  for (const key of ["source", "medium", "campaign", "term", "content"]) {
-    const value = url.searchParams.get(`utm_${key}`);
+  for (const key of [
+    "utm_source",
+    "utm_medium",
+    "utm_campaign",
+    "utm_term",
+    "utm_content",
+  ]) {
+    const value = url.searchParams.get(key);
     if (value) campaign[key] = value;
   }
   return {
     page: {
       path: url.pathname,
+      url: url.href,
       search: url.search,
       title: document.title,
       referrer: document.referrer,
@@ -51,6 +58,15 @@ function pageContext(): Record<string, unknown> {
     ...(Object.keys(campaign).length > 0 ? { campaign } : {}),
     userAgent: typeof navigator === "undefined" ? undefined : navigator.userAgent,
     locale: typeof navigator === "undefined" ? undefined : navigator.language,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    screen:
+      typeof window === "undefined"
+        ? undefined
+        : {
+            width: window.screen.width,
+            height: window.screen.height,
+            density: window.devicePixelRatio,
+          },
     library: { name: "@slopkit/web-analytics", version: pkg.version },
   };
 }
@@ -65,7 +81,7 @@ export function createIdentity(): Identity {
 
   const now = Date.now();
   const storedSession = Number(readCookie(SESSION_COOKIE));
-  const sessionStarted =
+  let sessionStarted =
     Number.isFinite(storedSession) && now - storedSession <= SESSION_WINDOW
       ? storedSession
       : now;
@@ -78,9 +94,24 @@ export function createIdentity(): Identity {
     get userId() {
       return userId;
     },
-    sessionStarted,
+    get sessionStarted() {
+      return sessionStarted;
+    },
     ephemeral,
     touchSession() {
+      const now = Date.now();
+      const rawStoredSession = readCookie(SESSION_COOKIE);
+      const storedSession = Number(rawStoredSession);
+      if (
+        !rawStoredSession ||
+        !Number.isFinite(storedSession) ||
+        now - storedSession > SESSION_WINDOW ||
+        now - sessionStarted > SESSION_WINDOW
+      ) {
+        sessionStarted = now;
+      } else {
+        sessionStarted = storedSession;
+      }
       writeCookie(SESSION_COOKIE, String(sessionStarted), { maxAge: SESSION_MAX_AGE });
     },
     identify(nextUserId: string) {

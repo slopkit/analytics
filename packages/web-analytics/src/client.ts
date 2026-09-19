@@ -14,6 +14,7 @@ export function decorate(client: AnalyticsClient, identity: Identity): Analytics
   for (const name of Object.keys(client.events) as Array<keyof AnalyticsClient["events"]>) {
     const method = client.events[name];
     events[name] = ((body: EventCall) => {
+      identity.touchSession();
       if (name === "identify" && body.userId) {
         identity.identify(body.userId);
       }
@@ -30,6 +31,7 @@ export function decorate(client: AnalyticsClient, identity: Identity): Analytics
 
   const metrics: AnalyticsClient["metrics"] = {
     record(name: string, value: number, opts?: MetricOpts) {
+      identity.touchSession();
       const attributes = {
         ...identity.metricAttributes(),
         ...opts?.attributes,
@@ -39,6 +41,7 @@ export function decorate(client: AnalyticsClient, identity: Identity): Analytics
       client.metrics.record(name, value, { ...opts, attributes });
     },
     recordMany(points: MetricPoint[]) {
+      identity.touchSession();
       client.metrics.recordMany(
         points.map((point) => ({
           ...point,
