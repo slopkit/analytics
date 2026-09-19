@@ -1,16 +1,22 @@
 export type CookieJar = { raw: string; writable: boolean; writes: string[] };
+type Listener = EventListenerOrEventListenerObject;
 
 export function installDom(opts?: {
   href?: string;
   cookieWritable?: boolean;
   cookieThrows?: boolean;
   https?: boolean;
-}): { cookies: CookieJar; uninstall(): void } {
+}): {
+  cookies: CookieJar;
+  dispatchDocument(type: string, event: Event): void;
+  uninstall(): void;
+} {
   const cookies: CookieJar = {
     raw: "",
     writable: opts?.cookieWritable !== false,
     writes: [],
   };
+  const documentListeners = new Map<string, Set<Listener>>();
   const url = new URL(opts?.href ?? "https://app.example/pricing?utm_source=news");
   const prev = {
     document: globalThis.document,
@@ -24,8 +30,17 @@ export function installDom(opts?: {
     title: "Pricing",
     referrer: "https://google.com/",
     visibilityState: "visible",
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type: string, listener: Listener) {
+      let listeners = documentListeners.get(type);
+      if (!listeners) {
+        listeners = new Set();
+        documentListeners.set(type, listeners);
+      }
+      listeners.add(listener);
+    },
+    removeEventListener(type: string, listener: Listener) {
+      documentListeners.get(type)?.delete(listener);
+    },
   };
   Object.defineProperty(doc, "cookie", {
     get() {
@@ -64,6 +79,12 @@ export function installDom(opts?: {
   }
   return {
     cookies,
+    dispatchDocument(type: string, event: Event) {
+      for (const listener of documentListeners.get(type) ?? []) {
+        if (typeof listener === "function") listener.call(doc, event);
+        else listener.handleEvent(event);
+      }
+    },
     uninstall() {
       globalThis.document = prev.document;
       globalThis.window = prev.window;

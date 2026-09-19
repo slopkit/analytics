@@ -9,6 +9,7 @@ import { bindScroll } from "./instrument/scroll";
 import { bindEngagement } from "./instrument/engagement";
 import { bindForms } from "./instrument/forms";
 import { bindErrors } from "./instrument/errors";
+import { bindClicks } from "./instrument/clicks";
 
 export { captureScriptOrigin, pageStartedAtMs };
 
@@ -59,6 +60,7 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
   });
   const unbindForms = bindForms(current);
   const unbindErrors = bindErrors(current);
+  const unbindClicks = bindClicks(current, identity);
   const client = current;
   const innerClose = current.close;
   current.close = () => {
@@ -70,6 +72,7 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
     unbindEngagement();
     unbindForms();
     unbindErrors();
+    unbindClicks();
     innerClose();
     current = undefined;
   };

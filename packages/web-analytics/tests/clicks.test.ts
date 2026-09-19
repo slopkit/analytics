@@ -1,0 +1,187 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { init, resetWebAnalyticsForTests } from "../src";
+import { installDom } from "./dom";
+
+class StubElement {
+  readonly tagName: string;
+  readonly children: StubElement[] = [];
+  parentElement: StubElement | null = null;
+  id: string;
+  classList: string[];
+  textContent: string;
+  private readonly attributes: Record<string, string>;
+
+  constructor(
+    tag: string,
+    opts: {
+      id?: string;
+      class?: string[];
+      text?: string;
+      attributes?: Record<string, string>;
+    } = {},
+  ) {
+    this.tagName = tag.toUpperCase();
+    this.id = opts.id ?? "";
+    this.classList = opts.class ?? [];
+    this.textContent = opts.text ?? "";
+    this.attributes = opts.attributes ?? {};
+  }
+
+  append(child: StubElement): StubElement {
+    child.parentElement = this;
+    this.children.push(child);
+    return child;
+  }
+
+  getAttribute(name: string): string | null {
+    return this.attributes[name] ?? null;
+  }
+
+  closest(selector: string): StubElement | null {
+    for (let element: StubElement | null = this; element; element = element.parentElement) {
+      if (selector === "a[href]" && element.tagName === "A" && element.getAttribute("href")) {
+        return element;
+      }
+      if (
+        selector === "input[type=password]" &&
+        element.tagName === "INPUT" &&
+        element.getAttribute("type")?.toLowerCase() === "password"
+      ) {
+        return element;
+      }
+    }
+    return null;
+  }
+}
+
+type PostedEvent = {
+  event?: string;
+  properties?: Record<string, unknown>;
+};
+
+let dom: ReturnType<typeof installDom>;
+let originalNow: typeof Date.now;
+let now: number;
+
+beforeEach(() => {
+  dom = installDom({ href: "https://app.example/pricing" });
+  originalNow = Date.now;
+  now = 1_000;
+  Date.now = () => now;
+});
+
+afterEach(() => {
+  resetWebAnalyticsForTests();
+  Date.now = originalNow;
+  dom.uninstall();
+});
+
+function start(posted: PostedEvent[]) {
+  return init({
+    host: "https://collector.example",
+    flushIntervalMs: 0,
+    fetchImpl: async (_url, request) => {
+      const body = JSON.parse(String(request?.body)) as { batch?: PostedEvent[] };
+      posted.push(...(body.batch ?? []));
+      return new Response(null, { status: 200 });
+    },
+  });
+}
+
+async function startPage(posted: PostedEvent[]) {
+  const client = start(posted);
+  now = 2_000;
+  await Promise.resolve();
+  return client;
+}
+
+describe("click instrumentation", () => {
+  test("click records timings, outbound link, and DOM path", async () => {
+    const posted: PostedEvent[] = [];
+    const client = await startPage(posted);
+    const html = new StubElement("html");
+    const body = html.append(new StubElement("body"));
+    const main = body.append(new StubElement("div", {
+      id: "main",
+      class: ["foo", "bar"],
+    }));
+    main.append(new StubElement("span"));
+    const link = main.append(new StubElement("a", {
+      id: "go",
+      class: ["btn", "primary"],
+      text: "Go",
+      attributes: {
+        href: "https://other.example/x",
+        name: "pricing-cta",
+      },
+    }));
+
+    now = 2_040;
+    dom.dispatchDocument("click", { target: link } as unknown as Event);
+    await client.flush();
+
+    const click = posted.find((event) => event.event === "Click");
+    expect(click).toMatchObject({
+      event: "Click",
+      properties: {
+        tag: "a",
+        id: "go",
+        name: "pricing-cta",
+        class: ["btn", "primary"],
+        text: "Go",
+        href: "https://other.example/x",
+        path: "/pricing",
+        outbound: true,
+        pageMs: 40,
+        sessionMs: 1_040,
+      },
+    });
+    expect(click?.properties?.domPath).toEqual([
+      { tag: "html", id: null, class: [], index: 0 },
+      { tag: "body", id: null, class: [], index: 0 },
+      { tag: "div", id: "main", class: ["foo", "bar"], index: 0 },
+      { tag: "a", id: "go", class: ["btn", "primary"], index: 1 },
+    ]);
+  });
+
+  test("password targets and clicks inside them are ignored", async () => {
+    const posted: PostedEvent[] = [];
+    const client = await startPage(posted);
+    const password = new StubElement("input", {
+      attributes: { type: "password" },
+    });
+    const inside = password.append(new StubElement("span", { text: "secret" }));
+
+    dom.dispatchDocument("click", { target: password } as unknown as Event);
+    dom.dispatchDocument("click", { target: inside } as unknown as Event);
+    await client.flush();
+
+    expect(posted.filter((event) => event.event === "Click")).toHaveLength(0);
+  });
+
+  test("huge class lists still flush under the single-item byte budget", async () => {
+    const posted: PostedEvent[] = [];
+    const client = await startPage(posted);
+    const classToken = "😀".repeat(80);
+    let target = new StubElement("html", {
+      class: Array.from({ length: 30 }, (_, index) => `${classToken}${index}`),
+    });
+    for (let index = 0; index < 39; index += 1) {
+      target = target.append(new StubElement(index === 38 ? "button" : "div", {
+        class: Array.from({ length: 30 }, (_, token) => `${classToken}${token}`),
+      }));
+    }
+
+    dom.dispatchDocument("click", { target } as unknown as Event);
+    await client.flush();
+
+    const click = posted.find((event) => event.event === "Click");
+    expect(click).toBeDefined();
+    expect(new TextEncoder().encode(JSON.stringify(click)).length).toBeLessThanOrEqual(32_768);
+    const path = click?.properties?.domPath as Array<{ class: string[] }>;
+    expect(path.length).toBeLessThanOrEqual(32);
+    expect(path.at(-1)?.class.length).toBeLessThanOrEqual(8);
+    expect(path.every((step) => step.class.every((token) => [...token].length <= 64))).toBe(true);
+    expect(path[0]?.class).toEqual([]);
+  });
+});
