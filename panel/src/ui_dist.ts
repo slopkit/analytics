@@ -3,6 +3,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
 import { repoHead } from "./git";
+import { isSpaPath } from "./spa_path.ts";
 
 const panelRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -42,10 +43,8 @@ export async function buildPanelUi(repo: string, outDir = panelDistDir): Promise
   return outDir;
 }
 
-const SPA = new Set(["/", "/infer", "/events", "/metrics", "/cache"]);
-
 export function distResponse(root: string, pathname: string): Response {
-  const rel = SPA.has(pathname) ? "index.html" : pathname.replace(/^\/+/, "");
+  const rel = isSpaPath(pathname) ? "index.html" : pathname.replace(/^\/+/, "");
   if (!rel || rel.includes("\0")) return new Response("not found", { status: 404 });
   const rootAbs = resolve(root);
   const file = resolve(rootAbs, rel);

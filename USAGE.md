@@ -61,9 +61,12 @@ curl -sS -X POST http://127.0.0.1:7411/internal/notify
 
 ## Browse
 
-- http://127.0.0.1:7411/ — infer explorer. Lists event/metric names and VARIANT keys. Promote writes `template/catalog/events/<name>.struct` or `template/catalog/metrics/<name>.struct`.
+- http://127.0.0.1:7411/ — hub (Events, Metrics, Infer, Cache, Reports tiles), or `pages/root.mdx` when that file exists.
 - http://127.0.0.1:7411/events — generic event counts from `cache.events_counts`.
 - http://127.0.0.1:7411/metrics — generic metric values from `cache.metrics_values`.
+- http://127.0.0.1:7411/infer — infer explorer. Lists event/metric names and VARIANT keys. Promote writes `catalog/events/<name>.struct` or `catalog/metrics/<name>.struct`.
+- http://127.0.0.1:7411/cache — named query cache.
+- http://127.0.0.1:7411/p — product reports from the panel repo (`pages/**/*.mdx`).
 
 JSON equivalents:
 
@@ -73,4 +76,4 @@ JSON equivalents:
 - `GET /cache/index.json`
 - `POST /api/promote` with `{ "kind": "event"|"metric", "name": "...", "keys": { "field": "VARCHAR" } }`
 
-There are no first-class product pages for a specific app. Callers name events and metrics.
+System pages are generic. Product reports live in the instance panel repo under `/p`.

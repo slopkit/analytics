@@ -11,6 +11,7 @@
     "@mdx-js/mdx": "^3.1.1",
     "@mdx-js/react": "^3.1.1",
     "@mdx-js/rollup": "^3.1.1",
+    "@pierre/trees": "^1.0.0-beta.6",
     "echarts": "6.1.0",
     "echarts-for-react": "^3.0.6",
     "react": "^19.3.0",

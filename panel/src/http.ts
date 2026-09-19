@@ -13,9 +13,14 @@ import type { PanelConfig } from "./config";
 import { applyHouseMacros, reattachCollector, type PanelDb } from "./db";
 import { ensurePanelRepo, panelRepoStatus, repoHead } from "./git";
 import { inferEvents, inferMetrics, promoteEvent, promoteMetric } from "./infer";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { discoverQueries } from "./queries";
+import { isSpaPath } from "./spa_path";
 import { buildPanelUi, distResponse, existingPanelDist } from "./ui_dist";
 import { viteAsset, vitePage } from "./vite";
+
+const panelRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 export type PanelState = {
   cfg: PanelConfig;
@@ -31,7 +36,10 @@ async function refresh(state: PanelState, name?: string) {
     token: state.cfg.quackToken,
     filePath: state.cfg.collectorDuckdbPath || undefined,
   });
-  const queries = discoverQueries(state.cfg.repoRoot);
+  const queries = discoverQueries([
+    { root: panelRoot, pagesDir: "system-pages" },
+    { root: state.cfg.repoRoot },
+  ]);
   const selected = name ? queries.filter((q) => q.name === name) : queries;
   if (name && selected.length === 0) {
     throw new Error(`unknown cache ${name}`);
@@ -221,13 +229,7 @@ async function panelFetch(boot: PanelBoot, req: Request, url: URL): Promise<Resp
       if ("dist" in ui) {
         return distResponse(ui.dist, url.pathname);
       }
-      if (
-        url.pathname === "/" ||
-        url.pathname === "/infer" ||
-        url.pathname === "/events" ||
-        url.pathname === "/metrics" ||
-        url.pathname === "/cache"
-      ) {
+      if (isSpaPath(url.pathname)) {
         return vitePage(ui.vite, url.pathname);
       }
       const asset = await viteAsset(ui.vite, url.pathname + url.search);

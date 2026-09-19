@@ -16,28 +16,50 @@ html, body {
 header {
   background: var(--field);
   color: #f6f1e8;
-  padding: 1.4rem 1.6rem 1.2rem;
-}
-header h1 {
-  margin: 0 0 0.25rem;
-  font-size: 1.7rem;
-  letter-spacing: -0.03em;
-}
-header p { margin: 0; max-width: 52ch; color: #d7e4db; }
-nav {
+  padding: 1rem 1.6rem;
   display: flex;
-  gap: 0.75rem;
-  padding: 0.85rem 1.6rem;
-  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.2rem;
 }
-nav a {
-  color: var(--ink);
+.brand { margin: 0; font-weight: 700; letter-spacing: -0.03em; }
+.brand a, .crumbs a { color: #f6f1e8; text-decoration: none; }
+.crumbs { font-size: 0.95rem; color: #d7e4db; }
+.crumb-sep { color: #9bb5a4; }
+.locate { margin-left: auto; }
+.split {
+  display: grid;
+  grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr);
+  min-height: calc(100vh - 4.2rem);
+}
+.split aside {
+  border-right: 1px solid var(--line);
+  padding: 0.75rem 0;
+  min-height: 0;
+}
+.report-tree, .report-tree-host {
+  height: calc(100vh - 5.2rem);
+}
+.tree-empty { padding: 0 1rem; }
+.tile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.85rem;
+}
+.tile {
+  display: block;
+  background: #fffdf8;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0.95rem 1rem 1rem;
+  color: inherit;
   text-decoration: none;
-  padding: 0.35rem 0.7rem;
-  border-radius: 10px;
-  background: var(--chip);
 }
-nav a[aria-current="page"] { background: var(--field); color: #f6f1e8; }
+.tile h2 { margin: 0 0 0.65rem; font-size: 1.05rem; }
+.tile-stats {
+  display: grid;
+  gap: 0.45rem;
+}
 main { padding: 1.4rem 1.6rem 2.5rem; }
 h2 { margin: 1.2rem 0 0.75rem; font-size: 1.15rem; }
 table {

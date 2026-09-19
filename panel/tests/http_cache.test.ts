@@ -56,9 +56,9 @@ test("POST /api/cache/refresh rematerializes every named query", async () => {
     const res = await fetch(`${http.url}/api/cache/refresh`, { method: "POST" });
     expect(res.status).toBe(200);
     const body = (await res.json()) as CacheEntry[];
-    expect(body).toHaveLength(1);
-    expect(body[0]?.status).toBe("ok");
-    expect(body[0]?.generation).toBe((gen ?? 0) + 1);
+    const counts = body.find((e) => e.name === "events_counts");
+    expect(counts?.status).toBe("ok");
+    expect(counts?.generation).toBe((gen ?? 0) + 1);
   } finally {
     http.stop();
     await panel.close();
@@ -74,8 +74,9 @@ test("POST /api/cache/refresh/:name rematerializes that query", async () => {
     const res = await fetch(`${http.url}/api/cache/refresh/events_counts`, { method: "POST" });
     expect(res.status).toBe(200);
     const body = (await res.json()) as CacheEntry[];
-    expect(body[0]?.name).toBe("events_counts");
-    expect(body[0]?.status).toBe("ok");
+    const counts = body.find((e) => e.name === "events_counts");
+    expect(counts?.name).toBe("events_counts");
+    expect(counts?.status).toBe("ok");
     const missing = await fetch(`${http.url}/api/cache/refresh/nope`, { method: "POST" });
     expect(missing.status).toBe(404);
   } finally {

@@ -20,13 +20,14 @@ describe("production UI build", () => {
     expect(js.length).toBeGreaterThan(0);
     expect(js.every((f) => !f.includes(".mdx"))).toBe(true);
     expect(html).not.toContain("crossorigin");
-    for (const route of ["/", "/events", "/metrics", "/infer", "/cache"]) {
+    for (const route of ["/", "/events", "/metrics", "/infer", "/cache", "/p", "/p/kpis"]) {
       const res = distResponse(out, route);
       expect(res.status).toBe(200);
       expect(res.headers.get("content-type")).toContain("text/html");
       expect(res.headers.get("cache-control")).toBe("no-store");
       expect(await res.text()).toBe(html);
     }
+    expect(distResponse(out, "/index").status).toBe(404);
     const asset = html.match(/\/assets\/[^"]+\.js/)?.[0];
     expect(asset).toBeTruthy();
     const jsRes = distResponse(out, asset!);

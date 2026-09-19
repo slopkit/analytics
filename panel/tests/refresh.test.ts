@@ -56,8 +56,8 @@ test("refresh all keeps going when one named query fails", async () => {
   const { col, panel, state } = await seed(dir);
   try {
     await refresh(state);
-    expect(state.entries.map((e) => e.name).sort()).toEqual(["events_counts", "metric_daily"]);
-    expect(state.entries.every((e) => e.status === "ok")).toBe(true);
+    expect(state.entries.find((e) => e.name === "events_counts")?.status).toBe("ok");
+    expect(state.entries.find((e) => e.name === "metric_daily")?.status).toBe("ok");
     writeFileSync(join(dir, "queries", "metric_daily.sql"), "FROM metrics SELECT nope\n");
     await refresh(state);
     const events = state.entries.find((e) => e.name === "events_counts");

@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 test("authored SQL does not use collector.events or collector.metrics", () => {
-  const roots = ["template/queries", "samples/demo/queries"];
+  const roots = ["template/queries", "samples/demo/queries", "panel/queries"];
   for (const root of roots) {
     for (const file of readdirSync(root)) {
       if (!file.endsWith(".sql")) continue;
