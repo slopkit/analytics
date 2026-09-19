@@ -7,6 +7,8 @@ import { bindVitals } from "./instrument/vitals";
 import { bindNavigation } from "./instrument/navigation";
 import { bindScroll } from "./instrument/scroll";
 import { bindEngagement } from "./instrument/engagement";
+import { bindForms } from "./instrument/forms";
+import { bindErrors } from "./instrument/errors";
 
 export { captureScriptOrigin, pageStartedAtMs };
 
@@ -55,6 +57,8 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
   const unbindEngagement = bindEngagement(current, (reset) => {
     resetEngagement = reset;
   });
+  const unbindForms = bindForms(current);
+  const unbindErrors = bindErrors(current);
   const client = current;
   const innerClose = current.close;
   current.close = () => {
@@ -64,6 +68,8 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
     unbindNavigation();
     unbindScroll();
     unbindEngagement();
+    unbindForms();
+    unbindErrors();
     innerClose();
     current = undefined;
   };
