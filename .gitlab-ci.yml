@@ -10,6 +10,7 @@ stages:
 publish_panel:
   extends: .push:ci-before
   stage: deploy
+  needs: ["wait"]
   variables:
     CONTAINER_RUNTIME: podman
     CONTAINER_PLATFORM: linux/amd64
