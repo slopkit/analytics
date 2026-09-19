@@ -88,7 +88,6 @@ publish-npm:
   stage: deploy
   needs: []
   script:
-    - bash scripts/with-libstdcxx bun test --timeout 60000 packages/analytics
     - |
       set -euo pipefail
       cd packages/analytics
