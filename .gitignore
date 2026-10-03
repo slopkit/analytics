@@ -11,3 +11,4 @@ cache/
 .superpowers/
 .worktrees/
 dist/
+/target
