@@ -29,6 +29,11 @@ async function createPanelDb(path: string): Promise<PanelDb> {
     storage_compatibility_version: "v1.5.0",
   });
   const connection = await instance.connect();
+  // DuckDB 1.5.x shreds VARIANT row groups at 30k rows and then crashes
+  // queries and the parquet writer over them (duckdb/duckdb#21779). The
+  // panel copied the collector's events table past that threshold and died
+  // on every boot. Keep panel copies unshredded.
+  await connection.run("SET variant_minimum_shredding_size = -1");
   await connection.run("CREATE SCHEMA IF NOT EXISTS cache");
   return {
     connection,
