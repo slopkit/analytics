@@ -24,6 +24,12 @@ A second git repo of pages uses the same process. Set `PANEL_REPO_DIR` to that w
 
 Collector ingest has no `GET /` (that URL is 404). The collector only accepts POST. If Quack attach fails, the panel ATTACHes `COLLECTOR_DUCKDB_PATH` read-only.
 
+## Boot and restart
+
+A failed startup logs `panel boot failed: <error>` and exits with status 1, so the supervisor (Kubernetes, systemd, or a shell loop) starts a clean process. Requests that arrive while the boot is still running get a 503 with the body `starting`; `GET /health` answers 200 throughout.
+
+A failed panel repo sync does not stop the boot. The panel logs `panel repo sync failed, using <PANEL_REPO_DIR>: <error>` and serves the pages, queries, and catalog already on disk until the next pull. A first boot that cannot clone the repo has no checkout to fall back on.
+
 ## Send data
 
 Events use Segment-shaped JSON. `userId` or `anonymousId` is required. Track needs `event`.
