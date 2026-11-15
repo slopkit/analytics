@@ -26,9 +26,11 @@ Collector ingest has no `GET /` (that URL is 404). The collector only accepts PO
 
 ## Boot and restart
 
-A failed startup logs `panel boot failed: <error>` and exits with status 1, so the supervisor (Kubernetes, systemd, or a shell loop) starts a clean process. Requests that arrive while the boot is still running get a 503 with the body `starting`; `GET /health` answers 200 throughout.
+A failure during boot logs `panel boot failed: <error>` and exits with status 1. Under a supervisor that restarts exited processes (Kubernetes, systemd, a shell loop) that is a clean process with nobody watching. Run `rat panel` directly and the exit ends `rat` too, so the panel stays down until you start it again. Errors before the boot exit with a plain stack trace and no prefix: an invalid or reserved `PANEL_INSTANCE`, or a port already in use. Requests that arrive while the boot is still running get a 503 with the body `starting`; `GET /health` answers 200 throughout.
 
-A failed panel repo sync does not stop the boot. The panel logs `panel repo sync failed, using <PANEL_REPO_DIR>: <error>` and serves the pages, queries, and catalog already on disk until the next pull. A first boot that cannot clone the repo has no checkout to fall back on.
+A transient git or DNS failure in the panel repo sync does not stop the boot. The panel logs `panel repo sync failed, using <panel repo path>: <error>` and serves the pages, queries, and catalog already on disk until the next pull. The path is `PANEL_REPO_DIR`, or the working directory when the variable is unset. A first boot that cannot clone the repo has no checkout to fall back on: the boot carries on with an empty tree, so the panel serves the system pages and no product pages until a clone succeeds.
+
+A rebase conflict against the panel repo is not transient. The boot still continues, over a worktree parked mid-rebase, and logs `panel repo sync failed, using <panel repo path>: rebase conflict: <files>`. That boot serves the half-rebased tree, conflict markers included in whichever of `pages/`, `queries/`, or `catalog/` conflicted. Later boots hit the same rebase instead of clearing it, so fix it in the panel repo path (`git rebase --abort`, or resolve and `git rebase --continue`) before the next deploy.
 
 ## Send data
 
