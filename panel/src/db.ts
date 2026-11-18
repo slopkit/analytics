@@ -7,6 +7,19 @@ export type PanelDb = {
   close(): Promise<void>;
 };
 
+const panelLocks = new WeakMap<PanelDb, Promise<unknown>>();
+
+// DuckDB's node API does not allow concurrent statements on one connection.
+// Refresh and the read endpoints share this connection, so every statement
+// goes through one queue. Without it, a notify refresh can DETACH _src under
+// a running query and leave the server stuck on "Catalog _src does not exist".
+export function withPanelLock<T>(db: PanelDb, fn: () => Promise<T>): Promise<T> {
+  const previous = panelLocks.get(db) ?? Promise.resolve();
+  const run = previous.then(fn, fn);
+  panelLocks.set(db, run.then(() => undefined, () => undefined));
+  return run;
+}
+
 export function quackUriWithToken(uri: string, token: string): string {
   const separator = uri.includes("?") ? "&" : "?";
   return `${uri}${separator}token=${encodeURIComponent(token)}`;
@@ -126,16 +139,46 @@ export async function bindInstanceCatalog(
   return catalog.d;
 }
 
+async function sourceIsLive(connection: DuckDBConnection, instance: string): Promise<boolean> {
+  try {
+    await connection.run(`SELECT 1 FROM _src.${assertInstanceName(instance)}.events LIMIT 0`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function reattachCollector(
   connection: DuckDBConnection,
-  opts: { quackUri: string; token: string; filePath?: string },
+  opts: {
+    quackUri: string;
+    token: string;
+    filePath?: string;
+    attachAttempts?: number;
+    attachDelayMs?: number;
+  },
+  instance?: string,
 ) {
+  // A refresh does not need a fresh attach when the old one still answers.
+  // Detaching first is what erased _src when the collector was down. A local
+  // file attach is the exception: it must be reopened to see new rows.
+  if (!opts.filePath && instance && (await sourceIsLive(connection, instance))) return;
   try {
     await connection.run("DETACH _src");
   } catch {
     /* not attached */
   }
-  await attachCollector(connection, opts, "_src");
+  await attachCollector(
+    connection,
+    {
+      ...opts,
+      // Do not hold the only connection for minutes while the collector is
+      // restarting; the next notify retries.
+      attachAttempts: opts.attachAttempts ?? (opts.filePath ? 1 : 3),
+      attachDelayMs: opts.attachDelayMs ?? (opts.filePath ? 0 : 1_000),
+    },
+    "_src",
+  );
 }
 
 export async function rebindInstanceSource(
@@ -149,7 +192,7 @@ export async function rebindInstanceSource(
       `DROP VIEW IF EXISTS ${normalizedInstance}.collector.${table}`,
     );
   }
-  await reattachCollector(connection, opts);
+  await reattachCollector(connection, opts, normalizedInstance);
   for (const table of ["events", "metrics", "otel_spans", "otel_logs"]) {
     await connection.run(
       `CREATE VIEW ${normalizedInstance}.collector.${table} AS SELECT * FROM _src.${normalizedInstance}.${table}`,
