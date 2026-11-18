@@ -1,4 +1,5 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
+import { ChangeLog, changeStreamResponse } from "./changes";
 import type { CollectorConfig } from "./config";
 import type { CollectorDb } from "./db";
 import { notifyInstancePanels } from "./notify";
@@ -6,7 +7,7 @@ import { parseOtlpLogs, parseOtlpMetrics, parseOtlpTraces } from "./otel";
 import { insertEvents, insertLogs, insertMetrics, insertSpans } from "./persist";
 import { parseThinMetrics } from "./metrics_fill";
 import { resolveInstance } from "./instance";
-import { proxyQuack, shouldProxyQuack } from "./quack";
+import { proxyQuack, shouldProxyQuack, tokenFromQuackRequest } from "./quack";
 import { ensureInstanceSchema } from "./schemas";
 import { readSdkJs } from "./sdk_js";
 import { parseEvent, validateBodySize } from "./validate";
@@ -51,6 +52,7 @@ export function startCollectorHttp(
     connection: DuckDBConnection,
     instance: string,
   ) => Promise<void> = ensureInstanceSchema,
+  changes: ChangeLog = new ChangeLog(db.connection),
 ): { url: string; stop(): Promise<void> } {
   const knownInstances = [
     ...new Set([
@@ -80,6 +82,9 @@ export function startCollectorHttp(
   const server = Bun.serve({
     hostname: cfg.httpHost,
     port: cfg.httpPort,
+    // SSE clients can sit quiet between ingest batches; the stream sends a
+    // keep-alive every 15s, which is longer than Bun's 10s default.
+    idleTimeout: 255,
     async fetch(req) {
       const url = new URL(req.url);
       if (isIngestCorsPath(url.pathname) && req.method === "OPTIONS") {
@@ -95,6 +100,12 @@ export function startCollectorHttp(
             "cache-control": "no-cache",
           },
         });
+      }
+      if (req.method === "GET" && url.pathname === "/ws/events") {
+        const token = tokenFromQuackRequest(req);
+        const instance = token ? cfg.instanceByQuackToken.get(token) : undefined;
+        if (!instance) return new Response("unauthorized", { status: 401 });
+        return changeStreamResponse(req, changes, instance);
       }
       if (shouldProxyQuack(url.pathname, cfg.quackProxy)) {
         return proxyQuack(req, cfg.quackUri, {
@@ -127,9 +138,9 @@ export function startCollectorHttp(
           return new Response("invalid json", { status: 400 });
         }
         const now = new Date();
-        let resolvedRows: number;
+        let ingest: IngestResult;
         try {
-          resolvedRows = await handleRoute(
+          ingest = await handleRoute(
             url.pathname,
             body,
             now,
@@ -146,8 +157,11 @@ export function startCollectorHttp(
         }
         try {
           await ensureSchemaOnce(resolved.instance);
-          if (resolvedRows > 0) {
+          if (ingest.accepted > 0) {
             await db.connection.run("CHECKPOINT");
+            if (ingest.inserted > 0) {
+              await changes.record(resolved.instance, [ingest.table]);
+            }
             await notifyInstancePanels(
               cfg.panelNotifyUrls,
               resolved.instance,
@@ -170,6 +184,9 @@ export function startCollectorHttp(
   };
 }
 
+type IngestTable = "events" | "metrics" | "otel_spans" | "otel_logs";
+type IngestResult = { accepted: number; inserted: number; table: IngestTable };
+
 async function handleRoute(
   path: string,
   body: unknown,
@@ -177,12 +194,12 @@ async function handleRoute(
   instance: string,
   cfg: CollectorConfig,
   db: CollectorDb,
-): Promise<number> {
+): Promise<IngestResult> {
   if (path in TYPE_BY_PATH) {
     const parsed = parseEvent(body, now, TYPE_BY_PATH[path]);
     if (!parsed.ok) throw new Error(`400:${parsed.error}`);
-    await insertEvents(db, [{ ...parsed.row, instance }]);
-    return 1;
+    const result = await insertEvents(db, [{ ...parsed.row, instance }]);
+    return { accepted: 1, inserted: result.inserted, table: "events" };
   }
   if (path === "/v1/batch") {
     const batch = (body as { batch?: unknown[] })?.batch;
@@ -193,32 +210,32 @@ async function handleRoute(
       if (!parsed.ok) throw new Error(`400:${parsed.error}`);
       rows.push({ ...parsed.row, instance });
     }
-    await insertEvents(db, rows);
-    return rows.length;
+    const result = await insertEvents(db, rows);
+    return { accepted: rows.length, inserted: result.inserted, table: "events" };
   }
   if (path === "/v1/metrics") {
     if (body && typeof body === "object" && "resourceMetrics" in body) {
       const parsed = parseOtlpMetrics(body, now, cfg.histogramBounds);
       if (!parsed.ok) throw new Error("400:invalid otlp metrics");
-      await insertMetrics(db, parsed.rows.map((row) => ({ ...row, instance })));
-      return parsed.rows.length;
+      const result = await insertMetrics(db, parsed.rows.map((row) => ({ ...row, instance })));
+      return { accepted: parsed.rows.length, inserted: result.inserted, table: "metrics" };
     }
     const parsed = parseThinMetrics(body, now, cfg.histogramBounds);
     if (!parsed.ok) throw new Error(`400:${parsed.error}`);
-    await insertMetrics(db, parsed.rows.map((row) => ({ ...row, instance })));
-    return parsed.rows.length;
+    const result = await insertMetrics(db, parsed.rows.map((row) => ({ ...row, instance })));
+    return { accepted: parsed.rows.length, inserted: result.inserted, table: "metrics" };
   }
   if (path === "/v1/traces") {
     const parsed = parseOtlpTraces(body, now);
     if (!parsed.ok) throw new Error("400:invalid otlp traces");
-    await insertSpans(db, parsed.rows.map((row) => ({ ...row, instance })));
-    return parsed.rows.length;
+    const result = await insertSpans(db, parsed.rows.map((row) => ({ ...row, instance })));
+    return { accepted: parsed.rows.length, inserted: result.inserted, table: "otel_spans" };
   }
   if (path === "/v1/logs") {
     const parsed = parseOtlpLogs(body, now);
     if (!parsed.ok) throw new Error("400:invalid otlp logs");
-    await insertLogs(db, parsed.rows.map((row) => ({ ...row, instance })));
-    return parsed.rows.length;
+    const result = await insertLogs(db, parsed.rows.map((row) => ({ ...row, instance })));
+    return { accepted: parsed.rows.length, inserted: result.inserted, table: "otel_logs" };
   }
   throw new Error("400:unknown path");
 }

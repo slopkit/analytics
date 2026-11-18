@@ -110,6 +110,14 @@ After ingest, refresh caches. This returns HTTP 202 with an empty body and refre
 curl -sS -X POST http://127.0.0.1:7411/internal/notify
 ```
 
+Gawk providers use `GET /ws/events` instead. It requires
+`Authorization: Bearer <COLLECTOR_QUACK_TOKENS value>` and emits
+`ChangeEvent {instance, tables, seq}` frames after a committed insert.
+`Last-Event-ID` replays the retained 1024 events; the per-instance sequence
+lives in `collector_change_seq` and survives a collector restart. Quack stays
+on `:9494` (`quackUri` in the gawk provider config); `/ws/events` is on the
+collector's HTTP port.
+
 ## Browse
 
 - http://127.0.0.1:7411/ — hub (Events, Metrics, Infer, Cache, Reports tiles), or `pages/root.mdx` when that file exists.

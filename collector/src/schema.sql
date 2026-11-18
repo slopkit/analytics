@@ -61,3 +61,11 @@ CREATE TABLE IF NOT EXISTS relay_outbox (
   relay_state VARCHAR,
   received_at TIMESTAMP
 );
+
+-- Monotonic per-instance change sequence for the /ws/events stream. The
+-- sequence is persisted so a gawk provider can resume after a collector
+-- restart; the retained event backlog itself is in memory.
+CREATE TABLE IF NOT EXISTS collector_change_seq (
+  instance VARCHAR PRIMARY KEY,
+  seq UBIGINT NOT NULL
+);
