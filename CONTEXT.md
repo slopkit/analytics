@@ -45,8 +45,8 @@ A caller-named numeric point (`name` + `value`) with optional opaque attributes.
 _Avoid_: track event, product series, slopkit metric
 
 **Change stream**:
-The collector's `GET /ws/events` server-sent stream. After each committed insert it sends `ChangeEvent {instance, tables, seq}` frames to the holders of a matching `COLLECTOR_QUACK_TOKENS` value, and `root` sees every instance. A consumer resumes with `Last-Event-ID`; the sequence is stored in `collector_change_seq` while the replay backlog is in memory.
-_Avoid_: webhook, callback, notify URL (that is the panel refresh POST)
+The collector's `GET /ws/events` server-sent events stream. An ingest that inserts rows sends `ChangeEvent {instance, tables, seq}` frames to the subscribers holding that instance's Quack token, and a `root` token sees every instance. A consumer resumes with `Last-Event-ID`; the sequence is stored in `collector_change_seq` while the replay backlog is in memory.
+_Avoid_: WebSocket, webhook, callback, notify URL (that is the panel refresh POST)
 
 **Relay**:
 Forwarding `relay_outbox` rows (path + body) to an upstream collector, unless opt-out is on. DuckDB insert triggers create those rows. The loop does not know which domain table produced a row.
