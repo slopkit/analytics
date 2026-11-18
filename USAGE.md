@@ -104,7 +104,7 @@ npm i @slopkit/analytics
 
 A 200 body is `{"success":true}`.
 
-After ingest, refresh caches. This returns HTTP 204 with an empty body. The collector also POSTs the writer instance and root URLs from `COLLECTOR_PANEL_NOTIFY_URLS` when a request resolves at least one row, including a deduplicated retry.
+After ingest, refresh caches. `POST /internal/notify` returns HTTP 202 immediately and refreshes in the background, so a burst of batches triggers one refresh instead of one per batch. The cache can lag a moment behind ingest; read endpoints queue behind the refresh. The collector also POSTs the writer instance and root URLs from `COLLECTOR_PANEL_NOTIFY_URLS` when a request resolves at least one row, including a deduplicated retry.
 
 ```bash
 curl -sS -X POST http://127.0.0.1:7411/internal/notify
