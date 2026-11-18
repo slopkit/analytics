@@ -106,15 +106,17 @@ export async function inferEvents(
   catalog: Map<string, string> = new Map(),
 ): Promise<InferEvent[]> {
   const days = await lastDays(connection);
+  // Aggregate in DuckDB; returning one row per event would copy the whole
+  // table into the Bun heap on every page load.
   const reader = await connection.runAndReadAll(`
     SELECT
       coalesce(nullif(event, ''), type) AS event,
       variant_typeof(properties) AS vt,
-      timestamp,
-      count(*) OVER (PARTITION BY coalesce(nullif(event, ''), type)) AS n,
-      max(timestamp) OVER (PARTITION BY coalesce(nullif(event, ''), type)) AS last_seen
+      count(*) AS n,
+      max(timestamp) AS last_seen
     FROM events
     WHERE coalesce(nullif(event, ''), type) IS NOT NULL
+    GROUP BY ALL
   `);
   const used = new Map<string, Set<string>>();
   const counts = new Map<string, number>();
@@ -122,15 +124,16 @@ export async function inferEvents(
   for (const row of reader.getRowObjectsJS() as Array<{
     event: string;
     vt: string;
-    timestamp: unknown;
     n: number | bigint;
     last_seen: unknown;
   }>) {
     const set = used.get(row.event) ?? new Set<string>();
     for (const k of keysFromTypeof(String(row.vt ?? ""))) set.add(k);
     used.set(row.event, set);
-    counts.set(row.event, Number(row.n));
-    lastSeen.set(row.event, asIso(row.last_seen));
+    counts.set(row.event, (counts.get(row.event) ?? 0) + Number(row.n));
+    const seen = asIso(row.last_seen);
+    const previous = lastSeen.get(row.event) ?? null;
+    lastSeen.set(row.event, seen && (!previous || seen > previous) ? seen : previous);
   }
 
   const seriesReader = await connection.runAndReadAll(`
@@ -175,10 +178,10 @@ export async function inferMetrics(
     SELECT
       name,
       variant_typeof(attributes) AS vt,
-      time,
-      count(*) OVER (PARTITION BY name) AS n,
-      max(time) OVER (PARTITION BY name) AS last_seen
+      count(*) AS n,
+      max(time) AS last_seen
     FROM metrics
+    GROUP BY ALL
   `);
   const used = new Map<string, Set<string>>();
   const counts = new Map<string, number>();
@@ -186,15 +189,16 @@ export async function inferMetrics(
   for (const row of reader.getRowObjectsJS() as Array<{
     name: string;
     vt: string;
-    time: unknown;
     n: number | bigint;
     last_seen: unknown;
   }>) {
     const set = used.get(row.name) ?? new Set<string>();
     for (const k of keysFromTypeof(String(row.vt ?? ""))) set.add(k);
     used.set(row.name, set);
-    counts.set(row.name, Number(row.n));
-    lastSeen.set(row.name, asIso(row.last_seen));
+    counts.set(row.name, (counts.get(row.name) ?? 0) + Number(row.n));
+    const seen = asIso(row.last_seen);
+    const previous = lastSeen.get(row.name) ?? null;
+    lastSeen.set(row.name, seen && (!previous || seen > previous) ? seen : previous);
   }
 
   const seriesReader = await connection.runAndReadAll(`

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
@@ -129,7 +130,9 @@ export async function materializeCollectorTables(
   }
   mkdirSync(cacheDir, { recursive: true });
   for (const table of tables) {
-    const tmp = join(cacheDir, `.${table}.src.parquet.tmp`);
+    // A unique temp name keeps a leftover process (or a retried refresh) from
+    // renaming or removing another run's staging file.
+    const tmp = join(cacheDir, `.${table}.src.${randomUUID()}.parquet.tmp`);
     const dest = join(cacheDir, `${table}.src.parquet`);
     const source = liveFrom ? `${liveFrom}.${table}` : table;
     await copySqlToParquet(connection, `SELECT * FROM ${source}`, tmp);
@@ -156,7 +159,7 @@ export async function materialize(
     throw new Error(`invalid cache name ${name}`);
   }
   mkdirSync(cacheDir, { recursive: true });
-  const tmp = join(cacheDir, `.${name}.parquet.tmp`);
+  const tmp = join(cacheDir, `.${name}.${randomUUID()}.parquet.tmp`);
   const dest = join(cacheDir, `${name}.parquet`);
   const escaped = tmp.replace(/'/g, "''");
   const body = sql.trim().replace(/;+\s*$/, "");

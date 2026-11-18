@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -66,6 +66,20 @@ test("refresh all keeps going when one named query fails", async () => {
     expect(metrics?.status).toBe("error");
     expect(metrics?.lastError).toBeTruthy();
     expect(metrics?.lastSuccessAt).toBeTruthy();
+  } finally {
+    await panel.close();
+    await col.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("overlapping refreshes stay serialized and leave no temp parquet", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pa-refresh-race-"));
+  const { col, panel, state } = await seed(dir);
+  try {
+    await Promise.all([refresh(state), refresh(state), refresh(state, "events_counts")]);
+    expect(state.entries.every((e) => e.status === "ok")).toBe(true);
+    expect(readdirSync(state.cfg.cacheDir).filter((f) => f.endsWith(".parquet.tmp"))).toEqual([]);
   } finally {
     await panel.close();
     await col.close();
