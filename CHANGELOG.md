@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Added `GET /ws/events` to the collector: a `text/event-stream` change stream of `ChangeEvent {instance, tables, seq}` frames after each committed ingest, with `Last-Event-ID` replay over the newest 1024 events and a per-instance sequence in `collector_change_seq` that survives a restart.
+
 ### Changed
 
 - Changed `POST /internal/notify` to answer HTTP 202 at once and run one coalesced refresh in the background, so a burst of ingest batches no longer starts a refresh per batch.

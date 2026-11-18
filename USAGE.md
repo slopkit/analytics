@@ -111,12 +111,15 @@ curl -sS -X POST http://127.0.0.1:7411/internal/notify
 ```
 
 Gawk providers use `GET /ws/events` instead. It requires
-`Authorization: Bearer <COLLECTOR_QUACK_TOKENS value>` and emits
-`ChangeEvent {instance, tables, seq}` frames after a committed insert.
-`Last-Event-ID` replays the retained 1024 events; the per-instance sequence
-lives in `collector_change_seq` and survives a collector restart. Quack stays
-on `:9494` (`quackUri` in the gawk provider config); `/ws/events` is on the
-collector's HTTP port.
+`Authorization: Bearer <COLLECTOR_QUACK_TOKENS value>` (an unknown token gets
+401) and answers with `text/event-stream`. Each committed ingest for the token's
+instance sends one `ChangeEvent {instance, tables, seq}` frame; a `root` token
+receives events from every instance. `Last-Event-ID: <seq>` replays the events
+this collector process still retains above that sequence (the newest 1024). The
+sequence lives in `collector_change_seq`, so it continues across a collector
+restart, but events older than a restart are not replayed. Keep-alive comments
+every 15s keep a quiet connection open. Quack stays on `:9494` (`quackUri` in
+the gawk provider config); `/ws/events` is on the collector's HTTP port.
 
 ## Browse
 

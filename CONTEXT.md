@@ -44,6 +44,10 @@ _Avoid_: span, log, metric, observation
 A caller-named numeric point (`name` + `value`) with optional opaque attributes. On ingest, a raw `value` is stored as a one-observation aggregate: `count=1`, `sum`/`min`/`max`=`value`, and `buckets` with 1 in the matching default bound. A later merge can add rows. A view may still use `quantile_cont(value, …)`.
 _Avoid_: track event, product series, slopkit metric
 
+**Change stream**:
+The collector's `GET /ws/events` server-sent stream. After each committed insert it sends `ChangeEvent {instance, tables, seq}` frames to the holders of a matching `COLLECTOR_QUACK_TOKENS` value, and `root` sees every instance. A consumer resumes with `Last-Event-ID`; the sequence is stored in `collector_change_seq` while the replay backlog is in memory.
+_Avoid_: webhook, callback, notify URL (that is the panel refresh POST)
+
 **Relay**:
 Forwarding `relay_outbox` rows (path + body) to an upstream collector, unless opt-out is on. DuckDB insert triggers create those rows. The loop does not know which domain table produced a row.
 _Avoid_: replication, sync, Quack attach, per-event filter
