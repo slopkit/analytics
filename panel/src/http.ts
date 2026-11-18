@@ -140,7 +140,9 @@ type NotifyQueue = { kick(state: PanelState): void };
 function createNotifyQueue(): NotifyQueue {
   let scheduled = false;
   let running: Promise<void> | undefined;
+  let latest: PanelState | undefined;
   const kick = (state: PanelState) => {
+    latest = state;
     scheduled = true;
     if (running) return;
     running = (async () => {
@@ -156,6 +158,9 @@ function createNotifyQueue(): NotifyQueue {
       }
     })().finally(() => {
       running = undefined;
+      // A notification can land between the loop's last check and this
+      // callback; start a fresh pass instead of dropping it.
+      if (scheduled && latest) kick(latest);
     });
   };
   return { kick };
