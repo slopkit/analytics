@@ -67,6 +67,26 @@ test("POST /api/cache/refresh rematerializes every named query", async () => {
   }
 });
 
+test("POST /internal/notify acknowledges and refreshes in the background", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pa-http-notify-"));
+  const { col, panel, http, state } = await readyPanel(dir);
+  try {
+    const before = state.entries[0]?.generation ?? 0;
+    const res = await fetch(`${http.url}/internal/notify`, { method: "POST" });
+    expect(res.status).toBe(202);
+    const deadline = Date.now() + 5_000;
+    while ((state.entries[0]?.generation ?? 0) <= before && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(state.entries[0]?.generation ?? 0).toBeGreaterThan(before);
+  } finally {
+    http.stop();
+    await panel.close();
+    await col.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("POST /api/cache/refresh/:name rematerializes that query", async () => {
   const dir = await mkdtemp(join(tmpdir(), "pa-http-one-"));
   const { col, panel, http } = await readyPanel(dir);
