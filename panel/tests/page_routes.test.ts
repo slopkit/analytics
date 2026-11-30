@@ -32,4 +32,27 @@ describe("pageRoutes", () => {
     expect(compiled?.code).toMatch(/export default/);
     expect(compiled?.code).toMatch(/jsx-runtime/);
   });
+
+  test("resolves component imports from a report page inside the repo only", () => {
+    const repo = mkdtempSync(join(tmpdir(), "panel-pages-"));
+    mkdirSync(join(repo, "pages", "nested"), { recursive: true });
+    const system = mkdtempSync(join(tmpdir(), "panel-system-"));
+    const plugin = pageRoutes(repo, system);
+    const seen: string[] = [];
+    const ctx = {
+      resolve: (id: string, _importer: undefined, opts: { skipSelf: boolean }) => {
+        seen.push(`${id}|${opts.skipSelf}`);
+        return Promise.resolve({ id });
+      },
+    };
+    const top = plugin.resolveId.call(ctx, "../components/Visits", "virtual:page/report/visits.mdx.js");
+    expect(top).toBeInstanceOf(Promise);
+    const nested = plugin.resolveId.call(ctx, "../../components/X", "virtual:page/report/nested/a.mdx.js");
+    expect(nested).toBeInstanceOf(Promise);
+    expect(seen).toEqual([`${join(repo, "components", "Visits")}|true`, `${join(repo, "components", "X")}|true`]);
+    // Outside the repo, and from system pages, nothing is resolved.
+    expect(plugin.resolveId.call(ctx, "../../../etc/passwd", "virtual:page/report/visits.mdx.js")).toBeUndefined();
+    expect(plugin.resolveId.call(ctx, "../components/Visits", "virtual:page/system/events.mdx.js")).toBeUndefined();
+    expect(seen).toHaveLength(2);
+  });
 });

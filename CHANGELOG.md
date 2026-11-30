@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Added `context.ip` and `context.country` to every stored event. The collector sets them from what it saw and replaces any value the client sent. `COLLECTOR_TRUST_PROXY=1` reads the address from `CF-Connecting-IP`, `X-Real-IP`, or `X-Forwarded-For`, and the country from `CF-IPCountry`, `CloudFront-Viewer-Country`, `X-Vercel-IP-Country`, or `X-Country-Code`. Without it the collector stores the socket address and no country. Only turn it on behind a proxy that sets those headers.
+- Added relative imports in report pages: a page in `pages/` can import from its panel repo, for example `import { Visits } from "../components/Visits"`. Imports that leave the repo are not resolved.
+
 ### Changed
 
 - Changed `POST /internal/notify` to answer HTTP 202 at once and run one coalesced refresh in the background, so a burst of ingest batches no longer starts a refresh per batch.

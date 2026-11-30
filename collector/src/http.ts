@@ -1,5 +1,6 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
 import { ChangeLog, changeStreamResponse } from "./changes";
+import { clientInfo, stampContext, type ClientInfo } from "./client_info";
 import type { CollectorConfig } from "./config";
 import type { CollectorDb } from "./db";
 import { notifyInstancePanels } from "./notify";
@@ -85,7 +86,7 @@ export function startCollectorHttp(
     // SSE clients can sit quiet between ingest batches; the stream sends a
     // keep-alive every 15s, which is longer than Bun's 10s default.
     idleTimeout: 255,
-    async fetch(req) {
+    async fetch(req, srv) {
       const url = new URL(req.url);
       if (isIngestCorsPath(url.pathname) && req.method === "OPTIONS") {
         return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -147,6 +148,7 @@ export function startCollectorHttp(
             resolved.instance,
             cfg,
             db,
+            clientInfo(req.headers, srv.requestIP(req)?.address, cfg.trustProxy),
           );
         } catch (err) {
           const msg = err instanceof Error ? err.message : "error";
@@ -194,11 +196,13 @@ async function handleRoute(
   instance: string,
   cfg: CollectorConfig,
   db: CollectorDb,
+  client: ClientInfo,
 ): Promise<IngestResult> {
   if (path in TYPE_BY_PATH) {
     const parsed = parseEvent(body, now, TYPE_BY_PATH[path]);
     if (!parsed.ok) throw new Error(`400:${parsed.error}`);
-    const result = await insertEvents(db, [{ ...parsed.row, instance }]);
+    const row = { ...parsed.row, context: stampContext(parsed.row.context, client), instance };
+    const result = await insertEvents(db, [row]);
     return { accepted: 1, inserted: result.inserted, table: "events" };
   }
   if (path === "/v1/batch") {
@@ -208,7 +212,7 @@ async function handleRoute(
     for (const item of batch) {
       const parsed = parseEvent(item, now);
       if (!parsed.ok) throw new Error(`400:${parsed.error}`);
-      rows.push({ ...parsed.row, instance });
+      rows.push({ ...parsed.row, context: stampContext(parsed.row.context, client), instance });
     }
     const result = await insertEvents(db, rows);
     return { accepted: rows.length, inserted: result.inserted, table: "events" };
