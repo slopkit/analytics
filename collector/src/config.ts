@@ -22,6 +22,8 @@ export type CollectorConfig = {
   quackUri: string;
   quackProxy: boolean;
   trustProxy: boolean;
+  clientIpHeader: string;
+  countryHeader: string;
   upstreamUrl: string;
   upstreamWriteKey: string;
   optOut: boolean;
@@ -74,6 +76,8 @@ export function loadConfig(
     quackUri: env.COLLECTOR_QUACK_URI ?? "quack:localhost",
     quackProxy: proxy === "1" || proxy === "true" || proxy === "yes",
     trustProxy: trust === "1" || trust === "true" || trust === "yes",
+    clientIpHeader: (env.COLLECTOR_CLIENT_IP_HEADER ?? "x-forwarded-for").trim().toLowerCase(),
+    countryHeader: (env.COLLECTOR_COUNTRY_HEADER ?? "").trim().toLowerCase(),
     upstreamUrl: env.COLLECTOR_UPSTREAM_URL ?? "",
     upstreamWriteKey: env.COLLECTOR_UPSTREAM_WRITE_KEY ?? "",
     optOut: opt === "1" || opt === "true" || opt === "yes",

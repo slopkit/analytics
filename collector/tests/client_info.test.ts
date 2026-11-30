@@ -11,15 +11,37 @@ describe("client info", () => {
     expect(normalizeIp("")).toBeUndefined();
   });
 
+  const trusted = { trustProxy: true, ipHeader: "x-forwarded-for", countryHeader: "cf-ipcountry" };
+
   test("ignores forwarding and country headers unless the proxy is trusted", () => {
     const headers = new Headers({ "x-forwarded-for": "198.51.100.7", "cf-ipcountry": "PL" });
-    expect(clientInfo(headers, "127.0.0.1", false)).toEqual({ ip: "127.0.0.1" });
-    expect(clientInfo(headers, "127.0.0.1", true)).toEqual({ ip: "198.51.100.7", country: "PL" });
+    expect(clientInfo(headers, "127.0.0.1", { ...trusted, trustProxy: false })).toEqual({ ip: "127.0.0.1" });
+    expect(clientInfo(headers, "127.0.0.1", trusted)).toEqual({ ip: "198.51.100.7", country: "PL" });
   });
 
-  test("takes the first forwarded hop and drops unknown countries", () => {
-    const headers = new Headers({ "x-forwarded-for": "198.51.100.7, 10.0.0.2", "cf-ipcountry": "XX" });
-    expect(clientInfo(headers, "10.0.0.2", true)).toEqual({ ip: "198.51.100.7" });
+  test("uses the last forwarded entry, which the nearest proxy added", () => {
+    const headers = new Headers({ "x-forwarded-for": "6.6.6.6, 198.51.100.7" });
+    expect(clientInfo(headers, "10.0.0.2", trusted)).toEqual({ ip: "198.51.100.7" });
+  });
+
+  test("reads only the configured headers", () => {
+    const headers = new Headers({
+      "cf-connecting-ip": "198.51.100.7",
+      "x-forwarded-for": "6.6.6.6",
+      "cf-ipcountry": "DE",
+      "x-country-code": "RU",
+    });
+    const cf = { trustProxy: true, ipHeader: "cf-connecting-ip", countryHeader: "cf-ipcountry" };
+    expect(clientInfo(headers, "10.0.0.2", cf)).toEqual({ ip: "198.51.100.7", country: "DE" });
+    // No country header configured: no country, whatever the client sends.
+    expect(clientInfo(headers, "10.0.0.2", { ...cf, countryHeader: "" })).toEqual({ ip: "198.51.100.7" });
+    // Missing or invalid address header falls back to the socket peer.
+    expect(clientInfo(new Headers({ "cf-connecting-ip": "nope" }), "10.0.0.2", cf)).toEqual({ ip: "10.0.0.2" });
+  });
+
+  test("drops unknown countries", () => {
+    const headers = new Headers({ "x-forwarded-for": "198.51.100.7", "cf-ipcountry": "XX" });
+    expect(clientInfo(headers, "10.0.0.2", trusted)).toEqual({ ip: "198.51.100.7" });
   });
 
   test("stamping replaces what the client claimed", () => {
@@ -31,7 +53,7 @@ describe("client info", () => {
   });
 
   test("track stores ip and country in context", async () => {
-    await startCollector({ COLLECTOR_TRUST_PROXY: "1" }, async ({ url, db }) => {
+    await startCollector({ COLLECTOR_TRUST_PROXY: "1", COLLECTOR_COUNTRY_HEADER: "CF-IPCountry" }, async ({ url, db }) => {
       const res = await fetch(`${url}/v1/track`, {
         method: "POST",
         headers: {

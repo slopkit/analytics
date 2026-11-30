@@ -148,7 +148,11 @@ export function startCollectorHttp(
             resolved.instance,
             cfg,
             db,
-            clientInfo(req.headers, srv.requestIP(req)?.address, cfg.trustProxy),
+            clientInfo(req.headers, srv.requestIP(req)?.address, {
+              trustProxy: cfg.trustProxy,
+              ipHeader: cfg.clientIpHeader,
+              countryHeader: cfg.countryHeader,
+            }),
           );
         } catch (err) {
           const msg = err instanceof Error ? err.message : "error";

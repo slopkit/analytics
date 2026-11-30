@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
-- Added `context.ip` and `context.country` to every stored event. The collector sets them from what it saw and replaces any value the client sent. `COLLECTOR_TRUST_PROXY=1` reads the address from `CF-Connecting-IP`, `X-Real-IP`, or `X-Forwarded-For`, and the country from `CF-IPCountry`, `CloudFront-Viewer-Country`, `X-Vercel-IP-Country`, or `X-Country-Code`. Without it the collector stores the socket address and no country. Only turn it on behind a proxy that sets those headers.
+- Added `context.ip` and `context.country` to every stored event. The collector sets them from what it saw and replaces any value the client sent. By default it stores the socket address and no country. `COLLECTOR_TRUST_PROXY=1` reads the address from `COLLECTOR_CLIENT_IP_HEADER` (default `X-Forwarded-For`, last entry) and the country from `COLLECTOR_COUNTRY_HEADER` (default none). Name only headers that a proxy you control sets, because any caller can send them otherwise. The hosted collector uses `CF-Connecting-IP` and `CF-IPCountry`, and `COLLECTOR_TRUST_PROXY` comes from a CI/CD variable of the same name.
 - Added relative imports in report pages: a page in `pages/` can import from its panel repo, for example `import { Visits } from "../components/Visits"`. Imports that leave the repo are not resolved.
 
 ### Changed

@@ -2,17 +2,6 @@ import { isIP } from "node:net";
 
 export type ClientInfo = { ip?: string; country?: string };
 
-// Country headers set by the edge in front of the collector. They are only
-// read when the proxy is trusted, because any caller can send them otherwise.
-const COUNTRY_HEADERS = [
-  "cf-ipcountry",
-  "cloudfront-viewer-country",
-  "x-vercel-ip-country",
-  "x-country-code",
-];
-
-const FORWARDED_HEADERS = ["cf-connecting-ip", "x-real-ip", "x-forwarded-for"];
-
 // "XX" is Cloudflare's "unknown" and "T1" its Tor marker. Neither is a country.
 const NOT_A_COUNTRY = new Set(["XX", "T1"]);
 
@@ -31,24 +20,31 @@ export function normalizeCountry(raw: string | null | undefined): string | undef
   return /^[A-Z]{2}$/.test(value) && !NOT_A_COUNTRY.has(value) ? value : undefined;
 }
 
-// The address the request came from. Behind a trusted proxy it is the first
-// hop of the forwarding header; otherwise it is the socket peer.
+export type ClientInfoOptions = {
+  // Read the address and country from request headers. Off: the socket peer.
+  trustProxy: boolean;
+  // Header holding the visitor's address. For a list such as X-Forwarded-For
+  // the last entry is used: it is the one the nearest proxy added, while the
+  // entries before it can be written by the client.
+  ipHeader: string;
+  // Header holding the visitor's two-letter country. Empty: no country.
+  countryHeader: string;
+};
+
+// The address the request came from, and the country the edge reports for it.
+// Header values are only believed when the deployment says a proxy it controls
+// sets them; any caller can send them otherwise.
 export function clientInfo(
   headers: Headers,
   peer: string | undefined,
-  trustProxy: boolean,
+  opts: ClientInfoOptions,
 ): ClientInfo {
   let ip: string | undefined;
   let country: string | undefined;
-  if (trustProxy) {
-    for (const name of FORWARDED_HEADERS) {
-      ip = normalizeIp(headers.get(name)?.split(",")[0]);
-      if (ip) break;
-    }
-    for (const name of COUNTRY_HEADERS) {
-      country = normalizeCountry(headers.get(name));
-      if (country) break;
-    }
+  if (opts.trustProxy) {
+    const raw = opts.ipHeader ? headers.get(opts.ipHeader) : null;
+    ip = normalizeIp(raw?.split(",").pop());
+    country = opts.countryHeader ? normalizeCountry(headers.get(opts.countryHeader)) : undefined;
   }
   ip ??= normalizeIp(peer);
   return { ...(ip ? { ip } : {}), ...(country ? { country } : {}) };
