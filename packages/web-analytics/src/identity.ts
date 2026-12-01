@@ -1,4 +1,5 @@
 import pkg from "../package.json" with { type: "json" };
+import { browserSignals } from "./browser";
 import { readCookie, writeCookie } from "./cookies";
 
 const ANONYMOUS_COOKIE = "sk_anonymous_id";
@@ -31,7 +32,7 @@ function uuid(): string {
   });
 }
 
-function pageContext(): Record<string, unknown> {
+function pageContext(signals: object): Record<string, unknown> {
   if (typeof location === "undefined" || typeof document === "undefined") {
     return {};
   }
@@ -57,6 +58,7 @@ function pageContext(): Record<string, unknown> {
     },
     ...(Object.keys(campaign).length > 0 ? { campaign } : {}),
     userAgent: typeof navigator === "undefined" ? undefined : navigator.userAgent,
+    ...(Object.keys(signals).length > 0 ? { browser: signals } : {}),
     locale: typeof navigator === "undefined" ? undefined : navigator.language,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     screen:
@@ -78,6 +80,7 @@ export function createIdentity(): Identity {
     ? { ok: true }
     : writeCookie(ANONYMOUS_COOKIE, anonymousId, { maxAge: YEAR });
   const ephemeral = !anonymousWrite.ok;
+  const signals = browserSignals();
 
   const now = Date.now();
   const storedSession = Number(readCookie(SESSION_COOKIE));
@@ -123,7 +126,7 @@ export function createIdentity(): Identity {
     },
     eventContext() {
       return {
-        ...pageContext(),
+        ...pageContext(signals),
         ...(ephemeral ? { anonymousIdScope: "page" } : {}),
       };
     },
