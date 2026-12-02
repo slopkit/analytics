@@ -1,7 +1,14 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
 import { assertInstanceName } from "./instance";
 
-const TABLES = ["events", "metrics", "otel_spans", "otel_logs"] as const;
+const TABLES = [
+  "events",
+  "metrics",
+  "otel_spans",
+  "otel_logs",
+  "function_coverage",
+  "profile_samples",
+] as const;
 
 export async function ensureInstanceSchema(
   connection: DuckDBConnection,

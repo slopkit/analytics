@@ -21,6 +21,44 @@ export type LogRow = {
   payload: unknown;
 };
 
+export type CoverageRow = {
+  message_id: string;
+  time: Date;
+  received_at: Date;
+  service: string | null;
+  trace_id: string | null;
+  request_key: string | null;
+  scenario: string | null;
+  step: string | null;
+  file: string;
+  function_name: string | null;
+  line: number | null;
+  col: number | null;
+  end_line: number | null;
+  end_col: number | null;
+  count: number | null;
+  granularity: string | null;
+  exact: boolean | null;
+  language: string | null;
+};
+
+export type ProfileRow = {
+  message_id: string;
+  profile_id: string;
+  time: Date;
+  received_at: Date;
+  service: string | null;
+  trace_id: string | null;
+  request_key: string | null;
+  scenario: string | null;
+  step: string | null;
+  sample_type: string;
+  unit: string;
+  period: number | null;
+  frames: string[];
+  value: number;
+};
+
 type StampedEventRow = EventRow & { instance: string };
 type StampedMetricRow = MetricRow & { instance: string };
 type StampedSpanRow = SpanRow & { instance: string };
@@ -233,6 +271,126 @@ export async function insertLogs(
     if (!db.triggersEnabled) {
       await fillOutbox(db.connection, "/v1/logs", row.message_id, row.received_at, {
         resourceLogs: [{ scopeLogs: [{ logRecords: [row.payload] }] }],
+      });
+    }
+    inserted++;
+  }
+  return { inserted, duplicates };
+}
+
+type Bindable = string | number | boolean | Date | null;
+
+function bindAny(stmt: Awaited<ReturnType<DuckDBConnection["prepare"]>>, i: number, v: Bindable) {
+  if (v == null) stmt.bindNull(i);
+  else if (v instanceof Date) stmt.bindVarchar(i, iso(v));
+  else if (typeof v === "number") stmt.bindDouble(i, v);
+  else if (typeof v === "boolean") stmt.bindBoolean(i, v);
+  else stmt.bindVarchar(i, v);
+}
+
+export async function insertCoverage(
+  db: CollectorDb,
+  rows: Array<CoverageRow & { instance: string }>,
+): Promise<{ inserted: number; duplicates: number }> {
+  let inserted = 0;
+  let duplicates = 0;
+  for (const row of rows) {
+    if (await seen(db.connection, "function_coverage", row.message_id)) {
+      duplicates++;
+      continue;
+    }
+    const stmt = await db.connection.prepare(`
+      INSERT INTO function_coverage
+        (message_id, time, received_at, service, trace_id, request_key, scenario, step, file,
+         function_name, line, col, end_line, end_col, count, granularity, exact, language, instance)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::INTEGER, $12::INTEGER, $13::INTEGER,
+              $14::INTEGER, $15::BIGINT, $16, $17, $18, $19)
+    `);
+    const vals: Bindable[] = [
+      row.message_id, row.time, row.received_at, row.service, row.trace_id, row.request_key,
+      row.scenario, row.step, row.file, row.function_name, row.line, row.col, row.end_line,
+      row.end_col, row.count, row.granularity, row.exact, row.language, row.instance,
+    ];
+    vals.forEach((v, i) => bindAny(stmt, i + 1, v));
+    await stmt.run();
+    if (!db.triggersEnabled) {
+      await fillOutbox(db.connection, "/v1/coverage", row.message_id, row.received_at, {
+        coverage: [
+          {
+            messageId: row.message_id,
+            time: row.time.toISOString(),
+            service: row.service,
+            traceId: row.trace_id,
+            requestKey: row.request_key,
+            scenario: row.scenario,
+            step: row.step,
+            file: row.file,
+            granularity: row.granularity,
+            exact: row.exact,
+            language: row.language,
+            functions:
+              row.function_name == null
+                ? []
+                : [
+                    {
+                      name: row.function_name,
+                      line: row.line,
+                      column: row.col,
+                      endLine: row.end_line,
+                      endColumn: row.end_col,
+                      count: row.count,
+                    },
+                  ],
+          },
+        ],
+      });
+    }
+    inserted++;
+  }
+  return { inserted, duplicates };
+}
+
+export async function insertProfiles(
+  db: CollectorDb,
+  rows: Array<ProfileRow & { instance: string }>,
+): Promise<{ inserted: number; duplicates: number }> {
+  let inserted = 0;
+  let duplicates = 0;
+  for (const row of rows) {
+    if (await seen(db.connection, "profile_samples", row.message_id)) {
+      duplicates++;
+      continue;
+    }
+    const stmt = await db.connection.prepare(`
+      INSERT INTO profile_samples
+        (message_id, profile_id, time, received_at, service, trace_id, request_key, scenario, step,
+         sample_type, unit, period, frames, value, instance)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::BIGINT, $13::JSON::VARIANT, $14::BIGINT, $15)
+    `);
+    const vals: Bindable[] = [
+      row.message_id, row.profile_id, row.time, row.received_at, row.service, row.trace_id,
+      row.request_key, row.scenario, row.step, row.sample_type, row.unit, row.period,
+      JSON.stringify(row.frames), row.value, row.instance,
+    ];
+    vals.forEach((v, i) => bindAny(stmt, i + 1, v));
+    await stmt.run();
+    if (!db.triggersEnabled) {
+      await fillOutbox(db.connection, "/v1/profiles", row.message_id, row.received_at, {
+        profiles: [
+          {
+            messageId: row.message_id,
+            time: row.time.toISOString(),
+            service: row.service,
+            traceId: row.trace_id,
+            requestKey: row.request_key,
+            scenario: row.scenario,
+            step: row.step,
+            sampleType: row.sample_type,
+            unit: row.unit,
+            period: row.period,
+            samples: [{ frames: row.frames, value: row.value }],
+          },
+        ],
       });
     }
     inserted++;
