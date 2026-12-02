@@ -48,3 +48,20 @@ One row per distinct stack. `POST /v1/profiles`:
 ```
 
 Columns: `message_id`, `profile_id`, `time`, `received_at`, `service`, `trace_id`, `request_key`, `scenario`, `step`, `sample_type` (default `cpu`), `unit` (default `nanoseconds`), `period`, `frames` (VARIANT list of strings, leaf first), `value`. A sample may carry its own `traceId`.
+
+### OTLP profiles
+
+`POST /v1development/profiles` (also `/v1/development/profiles`) takes the OTLP profiles signal (`opentelemetry.proto.profiles.v1development`) as **JSON**, which is what the OpenTelemetry Collector's `otlphttp` exporter sends with `encoding: json` and `compression: none` to `<endpoint>/v1development/profiles`. This is how the OpenTelemetry eBPF profiler reaches rat. Protobuf and gzip are refused, as everywhere else. The body limit for this route and `/v1/profiles` is 16 MiB (a request carries a whole stack dictionary), not 32 KiB.
+
+How a request becomes rows (`collector/src/otlp_profiles.ts`):
+
+- one row per distinct (stack, trace, Request Key) in a Profile: samples that differ only by thread, CPU or timestamp are summed;
+- `frames` are the stack's locations, leaf first, one frame per `lines` entry (inlined frames) or `file+0xaddress` for native code the profiler could not symbolize (the profiler ships addresses and mapped files, not symbols);
+- `value` is `values[0]` when present, else the number of `timestampsUnixNano` (on-CPU samples carry only timestamps), else 1;
+- `sample_type` is `cpu` for `samples`/`count`, otherwise the OTLP type; `unit` is the OTLP unit; `period` is the profile's `period`;
+- `trace_id` comes from the sample's `linkIndex` (set only when the profiler could read a span context, for example from OBI's `traces_ctx_v1` map);
+- `service` is the first set of resource `service.name`, `k8s.deployment.name`, `k8s.statefulset.name`, `k8s.daemonset.name`, `process.executable.name`, `container.id`;
+- `scenario`/`step` (and so `request_key`) are filled only when a sample or resource attribute `hunt.scenario`/`hunt.step` exists;
+- `profile_id` is the OTLP `profileId`, so a retried request is idempotent.
+
+Tested with a payload produced by the Collector's own marshaler (`collector/tests/fixtures/otlp-profiles.json`). Its JSON writes resource attributes in the dictionary form (`keyStrindex`, `stringValueStrindex`); both that and plain `key`/`stringValue` are accepted.

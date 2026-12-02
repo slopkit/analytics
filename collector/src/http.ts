@@ -25,6 +25,7 @@ import { resolveInstance } from "./instance";
 import { proxyQuack, shouldProxyQuack, tokenFromQuackRequest } from "./quack";
 import { ensureInstanceSchema } from "./schemas";
 import { readSdkJs } from "./sdk_js";
+import { parseOtlpProfiles } from "./otlp_profiles";
 import { parseEvent, validateBodySize } from "./validate";
 
 const TYPE_BY_PATH: Record<string, string> = {
@@ -43,7 +44,7 @@ const CORS_HEADERS = {
 };
 
 function isIngestCorsPath(pathname: string): boolean {
-  return pathname === "/health" || pathname.startsWith("/v1/");
+  return pathname === "/health" || pathname.startsWith("/v1/") || pathname === "/v1development/profiles";
 }
 
 function withCors(res: Response, pathname: string): Response {
@@ -312,6 +313,12 @@ async function handleRoute(
     if (!parsed.ok) throw new Error(`400:${parsed.error}`);
     const result = await insertCoverage(db, parsed.rows.map((row) => ({ ...row, instance })));
     return { accepted: parsed.rows.length, inserted: result.inserted, table: "function_coverage" };
+  }
+  if (path === "/v1development/profiles" || path === "/v1/development/profiles") {
+    const parsed = parseOtlpProfiles(body, now);
+    if (!parsed.ok) throw new Error(`400:${parsed.error}`);
+    const result = await insertProfiles(db, parsed.rows.map((row) => ({ ...row, instance })));
+    return { accepted: parsed.rows.length, inserted: result.inserted, table: "profile_samples" };
   }
   if (path === "/v1/profiles") {
     const parsed = parseProfiles(body, now);
