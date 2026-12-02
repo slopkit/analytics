@@ -5,7 +5,21 @@ import type { CollectorConfig } from "./config";
 import type { CollectorDb } from "./db";
 import { notifyInstancePanels } from "./notify";
 import { parseOtlpLogs, parseOtlpMetrics, parseOtlpTraces } from "./otel";
-import { insertEvents, insertLogs, insertMetrics, insertSpans } from "./persist";
+import {
+  coverageFromLogRecord,
+  parseNativeCoverage,
+  parseProfiles,
+  queryCoverage,
+} from "./coverage";
+import {
+  type CoverageRow,
+  insertCoverage,
+  insertEvents,
+  insertLogs,
+  insertMetrics,
+  insertProfiles,
+  insertSpans,
+} from "./persist";
 import { parseThinMetrics } from "./metrics_fill";
 import { resolveInstance } from "./instance";
 import { proxyQuack, shouldProxyQuack, tokenFromQuackRequest } from "./quack";
@@ -117,7 +131,8 @@ export function startCollectorHttp(
         });
       }
       const respond = async (): Promise<Response> => {
-        if (req.method !== "POST") {
+        const isCoverageRead = req.method === "GET" && url.pathname === "/v1/coverage";
+        if (req.method !== "POST" && !isCoverageRead) {
           return new Response("not found", { status: 404 });
         }
         const resolved = resolveInstance(
@@ -127,6 +142,22 @@ export function startCollectorHttp(
         );
         if (!resolved.ok) {
           return new Response("unauthorized", { status: 401 });
+        }
+        if (isCoverageRead) {
+          const q = url.searchParams;
+          try {
+            const files = await queryCoverage(db.connection, resolved.instance, {
+              traceId: q.get("trace_id"),
+              requestKey: q.get("request_key"),
+              scenario: q.get("scenario"),
+              step: q.get("step"),
+              service: q.get("service"),
+              file: q.get("file"),
+            });
+            return Response.json({ files });
+          } catch {
+            return new Response("query failed", { status: 503 });
+          }
         }
         const raw = await req.arrayBuffer();
         if (validateBodySize(raw.byteLength, url.pathname) === "too_large") {
@@ -166,7 +197,7 @@ export function startCollectorHttp(
           if (ingest.accepted > 0) {
             await db.connection.run("CHECKPOINT");
             if (ingest.inserted > 0) {
-              await changes.record(resolved.instance, [ingest.table]);
+              await changes.record(resolved.instance, ingest.tables ?? [ingest.table]);
             }
             await notifyInstancePanels(
               cfg.panelNotifyUrls,
@@ -190,8 +221,20 @@ export function startCollectorHttp(
   };
 }
 
-type IngestTable = "events" | "metrics" | "otel_spans" | "otel_logs";
-type IngestResult = { accepted: number; inserted: number; table: IngestTable };
+type IngestTable =
+  | "events"
+  | "metrics"
+  | "otel_spans"
+  | "otel_logs"
+  | "function_coverage"
+  | "profile_samples";
+type IngestResult = {
+  accepted: number;
+  inserted: number;
+  table: IngestTable;
+  /** Tables that changed when one request writes more than one. */
+  tables?: IngestTable[];
+};
 
 async function handleRoute(
   path: string,
@@ -242,8 +285,39 @@ async function handleRoute(
   if (path === "/v1/logs") {
     const parsed = parseOtlpLogs(body, now);
     if (!parsed.ok) throw new Error("400:invalid otlp logs");
-    const result = await insertLogs(db, parsed.rows.map((row) => ({ ...row, instance })));
-    return { accepted: parsed.rows.length, inserted: result.inserted, table: "otel_logs" };
+    // Function Coverage rides in on log records (Stalker S2). Those go to
+    // function_coverage; every other record stays an otel_logs row.
+    const logRows: typeof parsed.rows = [];
+    const coverage: CoverageRow[] = [];
+    for (const row of parsed.rows) {
+      const cov = coverageFromLogRecord(row.payload as Record<string, unknown>, now);
+      if (cov === null) logRows.push(row);
+      else if ("ok" in cov) throw new Error(`400:${cov.error}`);
+      else coverage.push(...cov);
+    }
+    const logResult = await insertLogs(db, logRows.map((row) => ({ ...row, instance })));
+    const covResult = await insertCoverage(db, coverage.map((row) => ({ ...row, instance })));
+    const tables: IngestTable[] = [];
+    if (logResult.inserted > 0) tables.push("otel_logs");
+    if (covResult.inserted > 0) tables.push("function_coverage");
+    return {
+      accepted: logRows.length + coverage.length,
+      inserted: logResult.inserted + covResult.inserted,
+      table: "otel_logs",
+      tables,
+    };
+  }
+  if (path === "/v1/coverage") {
+    const parsed = parseNativeCoverage(body, now);
+    if (!parsed.ok) throw new Error(`400:${parsed.error}`);
+    const result = await insertCoverage(db, parsed.rows.map((row) => ({ ...row, instance })));
+    return { accepted: parsed.rows.length, inserted: result.inserted, table: "function_coverage" };
+  }
+  if (path === "/v1/profiles") {
+    const parsed = parseProfiles(body, now);
+    if (!parsed.ok) throw new Error(`400:${parsed.error}`);
+    const result = await insertProfiles(db, parsed.rows.map((row) => ({ ...row, instance })));
+    return { accepted: parsed.rows.length, inserted: result.inserted, table: "profile_samples" };
   }
   throw new Error("400:unknown path");
 }
