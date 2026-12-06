@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import pkg from "../package.json" with { type: "json" };
 import { init, resetWebAnalyticsForTests } from "../src/index";
 import { createIdentity } from "../src/identity";
 import { installDom } from "./dom";
@@ -63,7 +64,7 @@ describe("web identity", () => {
         utm_term: "analytics",
         utm_content: "hero",
       },
-      library: { name: "@slopkit/web-analytics", version: "0.1.0" },
+      library: { name: "@slopkit/web-analytics", version: pkg.version },
     });
     expect((batch.context as { anonymousIdScope?: string }).anonymousIdScope).toBeUndefined();
     expect(dom.cookies.raw).toContain("sk_anonymous_id=");

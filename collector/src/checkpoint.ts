@@ -71,3 +71,39 @@ export class Checkpointer {
     }
   }
 }
+
+/** How often to retry a refused checkpoint when no ingest arrives. */
+export const CHECKPOINT_RETRY_MS = 30_000;
+
+export function checkpointRetryNeeded(
+  walPath: string | undefined,
+  warnAtBytes = WARN_WAL_BYTES,
+): boolean {
+  if (!walPath) return false;
+  try {
+    return statSync(walPath).size >= warnAtBytes;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ingest retries a refused checkpoint, but a quiet collector does not. Retry
+ * on a timer so a blocker that clears between batches does not leave the WAL
+ * to grow until the next event, and collapse the WAL a crash left as soon as
+ * the replay has applied it.
+ */
+export function startCheckpointRetry(
+  checkpointer: Checkpointer,
+  walPath: string | undefined,
+  intervalMs = CHECKPOINT_RETRY_MS,
+  warnAtBytes = WARN_WAL_BYTES,
+): () => void {
+  if (!walPath) return () => {};
+  void checkpointer.run();
+  const timer = setInterval(() => {
+    if (checkpointRetryNeeded(walPath, warnAtBytes)) void checkpointer.run();
+  }, intervalMs);
+  timer.unref?.();
+  return () => clearInterval(timer);
+}

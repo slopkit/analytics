@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Fixed a refused collector `CHECKPOINT` turning a stored ingest into a 503 that every SDK resent, which let the WAL grow without bound. Checkpoints now log the failure instead of failing the request, retry on a timer between ingests, and a starting server answers `/health` while a large WAL replays so the liveness probe does not kill the pod.
 - Fixed the panel dropping a refresh notification that arrived as the previous refresh was finishing, which left caches stale until the next ingest batch.
 - Fixed the panel dropping its collector attach during a cache refresh, which stopped `/api/infer` and `/api/cache/*` from answering until the panel restarted.
 - Fixed `/api/infer` reading one row per event into memory on every page load; it now returns counts aggregated in DuckDB.
