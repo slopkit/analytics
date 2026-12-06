@@ -1,4 +1,5 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
+import { Checkpointer } from "./checkpoint";
 import { ChangeLog, changeStreamResponse } from "./changes";
 import { clientInfo, stampContext, type ClientInfo } from "./client_info";
 import type { CollectorConfig } from "./config";
@@ -78,6 +79,10 @@ export function startCollectorHttp(
       ...cfg.panelNotifyUrls.keys(),
     ]),
   ];
+  const checkpointer = new Checkpointer(
+    db.connection,
+    cfg.duckdbPath === ":memory:" ? undefined : `${cfg.duckdbPath}.wal`,
+  );
   const confirmedSchemas = new Set<string>();
   const pendingSchemaEnsures = new Map<string, Promise<void>>();
   const ensureSchemaOnce = async (instance: string) => {
@@ -196,7 +201,9 @@ export function startCollectorHttp(
         try {
           await ensureSchemaOnce(resolved.instance);
           if (ingest.accepted > 0) {
-            await db.connection.run("CHECKPOINT");
+            // Never fails the request: the rows are stored already, and a
+            // 5xx here made every SDK resend the batch.
+            await checkpointer.run();
             if (ingest.inserted > 0) {
               await changes.record(resolved.instance, ingest.tables ?? [ingest.table]);
             }
