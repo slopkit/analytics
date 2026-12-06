@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { Checkpointer } from "../src/checkpoint";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  Checkpointer,
+  checkpointRetryNeeded,
+  startCheckpointRetry,
+} from "../src/checkpoint";
 import { startCollector, withTempDb } from "./helpers";
 
 function refusing() {
@@ -77,6 +84,47 @@ describe("ingest while checkpoints are refused", () => {
       expect(rows.getRowObjectsJS()[0]).toEqual({ n: 1 });
       other.closeSync();
     });
+  });
+});
+
+describe("checkpoint retry between ingests", () => {
+  test("only retries a WAL at or above the warn size", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pa-checkpoint-retry-"));
+    try {
+      const wal = join(dir, "collector.duckdb.wal");
+      expect(checkpointRetryNeeded(wal, 10)).toBe(false);
+      await writeFile(wal, "12345");
+      expect(checkpointRetryNeeded(wal, 10)).toBe(false);
+      await writeFile(wal, "1234567890");
+      expect(checkpointRetryNeeded(wal, 10)).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("runs once at start and again while the WAL stays large", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pa-checkpoint-retry-"));
+    const wal = join(dir, "collector.duckdb.wal");
+    let runs = 0;
+    const fake = {
+      async run() {
+        runs++;
+        return "ok" as const;
+      },
+    } as unknown as Checkpointer;
+    try {
+      await writeFile(wal, "1234567890");
+      const stop = startCheckpointRetry(fake, wal, 10, 5);
+      expect(runs).toBe(1);
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(runs).toBeGreaterThan(1);
+      stop();
+      const stopped = runs;
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(runs).toBe(stopped);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
 

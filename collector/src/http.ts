@@ -1,5 +1,5 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { Checkpointer } from "./checkpoint";
+import { Checkpointer, startCheckpointRetry } from "./checkpoint";
 import { ChangeLog, changeStreamResponse } from "./changes";
 import { clientInfo, stampContext, type ClientInfo } from "./client_info";
 import type { CollectorConfig } from "./config";
@@ -81,6 +81,10 @@ export function startCollectorHttp(
   ];
   const checkpointer = new Checkpointer(
     db.connection,
+    cfg.duckdbPath === ":memory:" ? undefined : `${cfg.duckdbPath}.wal`,
+  );
+  const stopCheckpointRetry = startCheckpointRetry(
+    checkpointer,
     cfg.duckdbPath === ":memory:" ? undefined : `${cfg.duckdbPath}.wal`,
   );
   const confirmedSchemas = new Set<string>();
@@ -224,6 +228,7 @@ export function startCollectorHttp(
   return {
     url: `http://${cfg.httpHost}:${server.port}`,
     async stop() {
+      stopCheckpointRetry();
       server.stop();
     },
   };
