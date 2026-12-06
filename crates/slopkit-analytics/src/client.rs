@@ -331,7 +331,7 @@ fn chrono_like_now() -> String {
     let secs = now.as_secs();
     let millis = now.subsec_millis();
     let days = secs / 86_400;
-    let (year, month, day) = civil_from_days(days as i64 + 719_468);
+    let (year, month, day) = civil_from_days(days as i64);
     let tod = secs % 86_400;
     format!(
         "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{millis:03}Z",
@@ -341,9 +341,10 @@ fn chrono_like_now() -> String {
     )
 }
 
-/// Howard Hinnant's civil-from-days algorithm.
+/// Howard Hinnant's civil-from-days algorithm: days since 1970-01-01 to
+/// (year, month, day). The shift moves the epoch to 0000-03-01.
 fn civil_from_days(z: i64) -> (i64, u32, u32) {
-    let z = z - 719_468;
+    let z = z + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
     let doe = z - era * 146_097;
     let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
@@ -359,6 +360,27 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn civil_from_days_counts_from_the_unix_epoch() {
+        assert_eq!(civil_from_days(0), (1970, 1, 1));
+        assert_eq!(civil_from_days(11_016), (2000, 2, 29));
+        assert_eq!(civil_from_days(19_723), (2024, 1, 1));
+        assert_eq!(civil_from_days(-1), (1969, 12, 31));
+    }
+
+    #[test]
+    fn stamps_this_year() {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        // 365.2425 days a year on average; good to within a day or two.
+        let year = 1970 + secs * 10_000 / (86_400 * 3_652_425);
+        let stamp = chrono_like_now();
+        let stamped: u64 = stamp[..4].parse().unwrap();
+        assert!(stamped.abs_diff(year) <= 1, "{stamp}");
+    }
 
     #[test]
     fn enqueue_requires_identity_and_event_name() {
