@@ -92,6 +92,17 @@ init({
 
 Use the write key when connecting to a hosted collector.
 
+Every instrument is on by default. Turn one off with `instruments`, for example
+on a site whose links show people's names or posts (a `Click` carries up to 256
+characters of the clicked element's text):
+
+```typescript
+init({ writeKey: "write-key", host: "https://analytics.example", instruments: { clicks: false } });
+```
+
+The keys are `page`, `vitals`, `navigation`, `scroll`, `engagement`, `forms`,
+`errors` and `clicks`.
+
 Install from the GitLab npm registry (`slopkit/analytics`):
 
 ```
