@@ -4,6 +4,10 @@ pub const LOCAL_COLLECTOR: &str = "http://127.0.0.1:7410";
 pub const SINGLE_ITEM_MAX_BYTES: usize = 32_768;
 pub const EVENT_BATCH_MAX_BYTES: usize = 4_194_304;
 pub const METRIC_BATCH_MAX_BYTES: usize = 32_768;
+/// Items kept while the collector is unreachable; past this the oldest go.
+pub const MAX_QUEUED: usize = 10_000;
+/// How long one POST may take when `AnalyticsOptions::timeout_ms` is unset.
+pub const DEFAULT_TIMEOUT_MS: u64 = 10_000;
 
 /// Analytics JS-style event call. Free-form fields round-trip via `extra`.
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]

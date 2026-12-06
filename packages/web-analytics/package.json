@@ -1,6 +1,6 @@
 {
   "name": "@slopkit/web-analytics",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Browser analytics that wraps @slopkit/analytics",
   "type": "module",
   "license": "EUPL-1.2",

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { init, resetWebAnalyticsForTests } from "../src";
+import { init, resetWebAnalyticsForTests, type WebInstruments } from "../src";
 import { createIdentity } from "../src/identity";
 import { bindClicks } from "../src/instrument/clicks";
 import { installDom } from "./dom";
@@ -75,6 +75,7 @@ class StubElement {
 
 type PostedEvent = {
   event?: string;
+  type?: string;
   properties?: Record<string, unknown>;
 };
 
@@ -95,8 +96,9 @@ afterEach(() => {
   dom.uninstall();
 });
 
-function start(posted: PostedEvent[]) {
+function start(posted: PostedEvent[], instruments?: WebInstruments) {
   return init({
+    instruments,
     host: "https://collector.example",
     flushIntervalMs: 0,
     fetchImpl: async (_url, request) => {
@@ -107,8 +109,8 @@ function start(posted: PostedEvent[]) {
   });
 }
 
-async function startPage(posted: PostedEvent[]) {
-  const client = start(posted);
+async function startPage(posted: PostedEvent[], instruments?: WebInstruments) {
+  const client = start(posted, instruments);
   now = 2_000;
   await Promise.resolve();
   return client;
@@ -162,6 +164,21 @@ describe("click instrumentation", () => {
       { tag: "div", id: "main", class: ["foo", "bar"], index: 0 },
       { tag: "a", id: "go", class: ["btn", "primary"], index: 1 },
     ]);
+  });
+
+  test("clicks: false sends no Click but keeps page views", async () => {
+    const posted: PostedEvent[] = [];
+    const client = await startPage(posted, { clicks: false });
+    const link = new StubElement("a", {
+      text: "Someone's name",
+      attributes: { href: "/members/1" },
+    });
+
+    dom.dispatchDocument("click", { target: link } as unknown as Event);
+    await client.flush();
+
+    expect(posted.filter((event) => event.event === "Click")).toHaveLength(0);
+    expect(posted.filter((event) => event.type === "page")).toHaveLength(1);
   });
 
   test("password targets and clicks inside them are ignored", async () => {

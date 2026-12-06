@@ -13,12 +13,39 @@ import { bindClicks } from "./instrument/clicks";
 
 export { captureScriptOrigin, pageStartedAtMs };
 
+/** What `init` binds. Each is on unless set to `false`. */
+export type WebInstruments = {
+  /** `page()` on load and on history changes. */
+  page?: boolean;
+  /** `web.vital.*` metrics. */
+  vitals?: boolean;
+  /** `web.navigation.duration`. */
+  navigation?: boolean;
+  /** `web.scroll.depth`. */
+  scroll?: boolean;
+  /** `web.engagement.ms`. */
+  engagement?: boolean;
+  /** `Form Submitted` (id, name, action, method; never field values). */
+  forms?: boolean;
+  /** `JS Error`. */
+  errors?: boolean;
+  /** `Click`, which carries up to 256 characters of the clicked element's text. */
+  clicks?: boolean;
+};
+
 export type WebInitOptions = {
   writeKey?: string;
   host?: string;
   flushIntervalMs?: number;
   fetchImpl?: typeof fetch;
+  /**
+   * Turn instruments off, for example `{ clicks: false }` on a site whose
+   * links and buttons show people's names or posts.
+   */
+  instruments?: WebInstruments;
 };
+
+const off = () => {};
 
 let current: ReturnType<typeof createAnalytics> | undefined;
 
@@ -43,25 +70,32 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
     flushIntervalMs: opts.flushIntervalMs,
     fetchImpl: opts.fetchImpl,
   }), identity);
+  const on = (name: keyof WebInstruments) => opts.instruments?.[name] !== false;
+  const client = current;
   let resetScroll = () => {};
   let resetEngagement = () => {};
-  const unbindPage = bindPage(current, () => {
-    identity.touchSession();
-    resetScroll();
-    resetEngagement();
-  });
-  const unbindVitals = bindVitals(current);
-  const unbindNavigation = bindNavigation(current);
-  const unbindScroll = bindScroll(current, (reset) => {
-    resetScroll = reset;
-  });
-  const unbindEngagement = bindEngagement(current, (reset) => {
-    resetEngagement = reset;
-  });
-  const unbindForms = bindForms(current);
-  const unbindErrors = bindErrors(current);
-  const unbindClicks = bindClicks(current, identity);
-  const client = current;
+  const unbindPage = on("page")
+    ? bindPage(client, () => {
+        identity.touchSession();
+        resetScroll();
+        resetEngagement();
+      })
+    : off;
+  const unbindVitals = on("vitals") ? bindVitals(client) : off;
+  const unbindNavigation = on("navigation") ? bindNavigation(client) : off;
+  const unbindScroll = on("scroll")
+    ? bindScroll(client, (reset) => {
+        resetScroll = reset;
+      })
+    : off;
+  const unbindEngagement = on("engagement")
+    ? bindEngagement(client, (reset) => {
+        resetEngagement = reset;
+      })
+    : off;
+  const unbindForms = on("forms") ? bindForms(client) : off;
+  const unbindErrors = on("errors") ? bindErrors(client) : off;
+  const unbindClicks = on("clicks") ? bindClicks(client, identity) : off;
   const innerClose = current.close;
   current.close = () => {
     if (current !== client) return;

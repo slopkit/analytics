@@ -11,7 +11,7 @@
 //! let analytics = create_analytics(AnalyticsOptions {
 //!     host: "https://analytics.slopkit.dev".into(),
 //!     write_key: Some("wk".into()),
-//!     flush_interval_ms: None,
+//!     ..Default::default()
 //! });
 //! analytics.events_track(EventCall {
 //!     anonymous_id: Some("id".into()),
@@ -30,6 +30,6 @@ mod types;
 
 pub use client::{create_analytics, Analytics, AnalyticsError, AnalyticsOptions};
 pub use types::{
-    EventCall, MetricPoint, EVENT_BATCH_MAX_BYTES, LOCAL_COLLECTOR, METRIC_BATCH_MAX_BYTES,
-    SINGLE_ITEM_MAX_BYTES,
+    EventCall, MetricOpts, MetricPoint, EVENT_BATCH_MAX_BYTES, LOCAL_COLLECTOR, MAX_QUEUED,
+    METRIC_BATCH_MAX_BYTES, SINGLE_ITEM_MAX_BYTES,
 };

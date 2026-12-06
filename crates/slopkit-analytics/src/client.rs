@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 use tokio::sync::Mutex as AsyncMutex;
@@ -9,8 +10,8 @@ use tokio::sync::Mutex as AsyncMutex;
 use crate::auth::authorization_header;
 use crate::chunk::{json_byte_length, pack_chunks};
 use crate::types::{
-    EventCall, MetricOpts, MetricPoint, EVENT_BATCH_MAX_BYTES, METRIC_BATCH_MAX_BYTES,
-    SINGLE_ITEM_MAX_BYTES,
+    EventCall, MetricOpts, MetricPoint, DEFAULT_TIMEOUT_MS, EVENT_BATCH_MAX_BYTES, MAX_QUEUED,
+    METRIC_BATCH_MAX_BYTES, SINGLE_ITEM_MAX_BYTES,
 };
 
 #[derive(Debug, Clone)]
@@ -24,12 +25,16 @@ impl fmt::Display for AnalyticsError {
 
 impl std::error::Error for AnalyticsError {}
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct AnalyticsOptions {
     pub host: String,
     pub write_key: Option<String>,
     /// Accepted for API parity with the JS SDK; flushing is explicit here.
     pub flush_interval_ms: Option<u64>,
+    /// How long one POST may take (connect to last byte). Defaults to
+    /// [`DEFAULT_TIMEOUT_MS`], so a collector that stops answering cannot
+    /// hold `flush` forever.
+    pub timeout_ms: Option<u64>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -59,7 +64,10 @@ pub struct Analytics {
 
 /// Create an analytics client for a local or hosted collector.
 pub fn create_analytics(opts: AnalyticsOptions) -> Analytics {
+    let timeout = Duration::from_millis(opts.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS));
     let client = reqwest::Client::builder()
+        .timeout(timeout)
+        .connect_timeout(timeout)
         .build()
         .unwrap_or_else(|_| reqwest::Client::new());
     Analytics {
@@ -127,11 +135,14 @@ impl Analytics {
         {
             return;
         }
-        self.inner
-            .queue
-            .lock()
-            .expect("analytics queue")
-            .push(Queued { kind, body });
+        let mut queue = self.inner.queue.lock().expect("analytics queue");
+        queue.push(Queued { kind, body });
+        keep_newest(&mut queue);
+    }
+
+    /// Items waiting for the next flush.
+    pub fn queued(&self) -> usize {
+        self.inner.queue.lock().expect("analytics queue").len()
     }
 
     fn event(&self, kind: &str, body: EventCall) {
@@ -249,6 +260,7 @@ impl Analytics {
             let mut next: Vec<Queued> = failed;
             next.extend(queue.drain(..));
             *queue = next;
+            keep_newest(&mut queue);
         }
         match first_error {
             Some(err) => Err(err),
@@ -284,6 +296,15 @@ impl Analytics {
                 Err(AnalyticsError(err.to_string()))
             }
         }
+    }
+}
+
+/// Drops the oldest items past [`MAX_QUEUED`], so a collector that stays
+/// down cannot grow the queue without bound.
+fn keep_newest(queue: &mut Vec<Queued>) {
+    if queue.len() > MAX_QUEUED {
+        let excess = queue.len() - MAX_QUEUED;
+        queue.drain(..excess);
     }
 }
 
@@ -343,8 +364,7 @@ mod tests {
     fn enqueue_requires_identity_and_event_name() {
         let analytics = create_analytics(AnalyticsOptions {
             host: "http://127.0.0.1:1".into(),
-            write_key: None,
-            flush_interval_ms: None,
+            ..Default::default()
         });
         // No identity → dropped.
         analytics.events_track(EventCall {
@@ -368,10 +388,69 @@ mod tests {
     fn metric_requires_finite_value() {
         let analytics = create_analytics(AnalyticsOptions {
             host: "http://127.0.0.1:1".into(),
-            write_key: None,
-            flush_interval_ms: None,
+            ..Default::default()
         });
         analytics.metrics_record("rig.session.count", 1.0, MetricOpts::default());
         assert_eq!(analytics.inner.queue.lock().unwrap().len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod limits {
+    use super::*;
+
+    fn unreachable() -> Analytics {
+        create_analytics(AnalyticsOptions {
+            host: "http://127.0.0.1:1".into(),
+            timeout_ms: Some(200),
+            ..Default::default()
+        })
+    }
+
+    fn track(analytics: &Analytics, n: usize) {
+        analytics.events_track(EventCall {
+            anonymous_id: Some("a".into()),
+            event: Some(format!("e{n}")),
+            ..Default::default()
+        });
+    }
+
+    #[test]
+    fn the_queue_keeps_the_newest_items() {
+        let analytics = unreachable();
+        for n in 0..MAX_QUEUED + 5 {
+            track(&analytics, n);
+        }
+        let queue = analytics.inner.queue.lock().unwrap();
+        assert_eq!(queue.len(), MAX_QUEUED);
+        assert_eq!(queue[0].body["event"], "e5");
+    }
+
+    #[tokio::test]
+    async fn a_failed_flush_requeues_within_the_limit() {
+        let analytics = unreachable();
+        for n in 0..3 {
+            track(&analytics, n);
+        }
+        assert!(analytics.flush().await.is_err());
+        assert_eq!(analytics.queued(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_silent_collector_times_out() {
+        // Accepts the connection and never answers.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let host = format!("http://{}", listener.local_addr().unwrap());
+        let analytics = create_analytics(AnalyticsOptions {
+            host,
+            timeout_ms: Some(300),
+            ..Default::default()
+        });
+        track(&analytics, 0);
+        let started = std::time::Instant::now();
+        let result = analytics.flush().await;
+        assert!(result.is_err());
+        assert!(started.elapsed() < Duration::from_secs(5));
+        drop(listener);
     }
 }
