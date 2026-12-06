@@ -3,6 +3,7 @@ import pkg from "../package.json" with { type: "json" };
 import { init, resetWebAnalyticsForTests } from "../src/index";
 import { createIdentity } from "../src/identity";
 import { installDom } from "./dom";
+import pkg from "../package.json";
 
 afterEach(() => resetWebAnalyticsForTests());
 
