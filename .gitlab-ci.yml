@@ -78,8 +78,20 @@ publish-collector:
             "$url"
         done
       done
+  # Only when something the binaries are built from changed: the collector,
+  # the SDKs `build:sdk` bundles into it, and the toolchain inputs. Each run
+  # uploads about 1.6 GB to the package registry, and a main pipeline that
+  # touches only docs, the panel or the Rust crate has nothing new to publish.
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes:
+        - collector/**/*
+        - packages/analytics/**/*
+        - packages/web-analytics/**/*
+        - package.json
+        - bun.lock
+        - .gitlab-ci.yml
+        - scripts/compile-collector.ts
 
 # Portable analytics SDKs (`npm i @slopkit/analytics` and
 # `npm i @slopkit/web-analytics`).
@@ -166,8 +178,19 @@ publish-rat:
             "$url"
         done
       done
+  # As publish-collector, plus rat itself: rat embeds the collector.
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes:
+        - collector/**/*
+        - packages/analytics/**/*
+        - packages/web-analytics/**/*
+        - package.json
+        - bun.lock
+        - .gitlab-ci.yml
+        - packages/rat/**/*
+        - scripts/compile-rat.ts
+        - install.sh
 
 publish_panel:
   extends: .push:ci-before
