@@ -88,7 +88,7 @@ export function startCollectorHttp(
   const knownInstances = [
     ...new Set([
       cfg.defaultInstance,
-      ...cfg.writeKeys.keys(),
+      ...cfg.writeKeyDigests.map((entry) => entry.instance),
       ...cfg.quackTokens.keys(),
       ...cfg.panelNotifyUrls.keys(),
     ]),

@@ -20,7 +20,6 @@ export type CollectorConfig = {
   httpHost: string;
   httpPort: number;
   defaultInstance: string;
-  writeKeys: Map<string, string>;
   writeKeyDigests: WriteKeyDigest[];
   quackTokens: Map<string, string>;
   instanceByQuackToken: Map<string, string>;
@@ -82,13 +81,14 @@ export function loadConfig(
     panelNotifyUrls.set(defaultInstance, env.COLLECTOR_PANEL_NOTIFY_URL);
   }
 
+  const writeKeyDigests = digestWriteKeys(writeKeys);
+
   return {
     duckdbPath: env.COLLECTOR_DUCKDB_PATH ?? "collector.duckdb",
     httpHost: env.COLLECTOR_HTTP_HOST ?? "127.0.0.1",
     httpPort: Number(env.COLLECTOR_HTTP_PORT ?? 7410),
     defaultInstance,
-    writeKeys,
-    writeKeyDigests: digestWriteKeys(writeKeys),
+    writeKeyDigests,
     quackTokens,
     instanceByQuackToken: invertMap(quackTokens),
     panelNotifyUrls,

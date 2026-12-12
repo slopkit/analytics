@@ -64,8 +64,9 @@ describe("loadConfig instance maps", () => {
       COLLECTOR_WRITE_KEY: "only",
       COLLECTOR_INSTANCE: "laptop",
     });
-    expect(cfg.writeKeys.get("laptop")).toBe("only");
-    expect(cfg.writeKeyDigests.map((entry) => entry.instance)).toEqual(["laptop"]);
+    expect(cfg.writeKeyDigests).toHaveLength(1);
+    expect(cfg.writeKeyDigests[0].instance).toBe("laptop");
+    expect(cfg.writeKeyDigests[0].digest.equals(keyDigest("only"))).toBe(true);
   });
   test("empty keys leave the digest list empty", () => {
     const cfg = loadConfig({});

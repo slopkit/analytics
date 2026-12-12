@@ -125,6 +125,35 @@ describe("ingest rate limit", () => {
     );
   });
 
+  test("a bucket on one address does not unblock another bucket", async () => {
+    await startCollector(
+      {
+        COLLECTOR_WRITE_KEYS: "roast:sk_roast,root:sk_root",
+        COLLECTOR_RATE_LIMIT_PER_KEY: "1",
+        COLLECTOR_RATE_LIMIT_PER_SOURCE: "1",
+        COLLECTOR_TRUST_PROXY: "1",
+      },
+      async ({ url }) => {
+        const from = (ip: string, key?: string) =>
+          fetch(`${url}/v1/track`, track(key, { "x-forwarded-for": ip }));
+
+        // Burn the key bucket and the address bucket of 10.0.0.1 (burst 2 each).
+        expect((await from("10.0.0.1", "sk_roast")).status).toBe(200);
+        expect((await from("10.0.0.1", "sk_roast")).status).toBe(200);
+        expect((await from("10.0.0.1", "sk_roast")).status).toBe(429);
+
+        // Another key is still blocked from that address by the source bucket.
+        expect((await from("10.0.0.1", "sk_root")).status).toBe(429);
+
+        // Rotating the address does not renew the exhausted key's bucket.
+        expect((await from("10.0.0.3", "sk_roast")).status).toBe(429);
+
+        // A different key from a different address has both buckets to itself.
+        expect((await from("10.0.0.2", "sk_root")).status).toBe(200);
+      },
+    );
+  });
+
   test("a disabled limiter never returns 429", async () => {
     await startCollector(
       {
