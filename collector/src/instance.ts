@@ -1,3 +1,5 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+
 export const INSTANCE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export const RESERVED_INSTANCES = new Set([
   "main",
@@ -43,17 +45,56 @@ export function invertMap(forward: Map<string, string>): Map<string, string> {
   return out;
 }
 
+/** Longest accepted `authorization` header, checked before any decoding. */
+export const MAX_AUTHORIZATION_LENGTH = 512;
+
+export type WriteKeyDigest = { instance: string; digest: Buffer };
+
+/** SHA-256 of a write key: fixed 32 bytes, what `timingSafeEqual` needs. */
+export function keyDigest(key: string): Buffer {
+  return createHash("sha256").update(key, "utf8").digest();
+}
+
+export function digestWriteKeys(
+  writeKeys: Map<string, string>,
+): WriteKeyDigest[] {
+  return [...writeKeys].map(([instance, key]) => ({
+    instance,
+    digest: keyDigest(key),
+  }));
+}
+
+/**
+ * Map a presented `authorization` header to its instance.
+ *
+ * An empty digest list keeps the local-first contract: every request is stamped
+ * with the default instance and no key is needed. Otherwise the presented key is
+ * hashed and compared against every configured digest with `timingSafeEqual`,
+ * without returning on the first match.
+ */
 export function resolveInstance(
   authorization: string | null,
-  instanceByKey: Map<string, string>,
+  keyDigests: WriteKeyDigest[],
   defaultInstance: string,
 ): { ok: true; instance: string } | { ok: false } {
-  if (instanceByKey.size === 0) return { ok: true, instance: defaultInstance };
-  if (!authorization?.startsWith("Basic ")) return { ok: false };
-  const decoded = Buffer.from(authorization.slice(6), "base64").toString("utf8");
+  if (keyDigests.length === 0) return { ok: true, instance: defaultInstance };
+  if (!authorization || authorization.length > MAX_AUTHORIZATION_LENGTH) {
+    return { ok: false };
+  }
+  if (!authorization.startsWith("Basic ")) return { ok: false };
+  let decoded: string;
+  try {
+    decoded = Buffer.from(authorization.slice(6), "base64").toString("utf8");
+  } catch {
+    return { ok: false };
+  }
   const key = decoded.endsWith(":") ? decoded.slice(0, -1) : decoded.split(":")[0];
-  const instance = instanceByKey.get(key);
-  return instance ? { ok: true, instance } : { ok: false };
+  const presented = keyDigest(key);
+  let matched: string | null = null;
+  for (const entry of keyDigests) {
+    if (timingSafeEqual(entry.digest, presented)) matched = entry.instance;
+  }
+  return matched === null ? { ok: false } : { ok: true, instance: matched };
 }
 
 export function stripQuackSqlComments(sql: string): string {

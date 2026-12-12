@@ -104,6 +104,22 @@ npm i @slopkit/analytics
 
 A 200 body is `{"success":true}`.
 
+## Ingest limits
+
+The write key is public in browser SDKs, so ingest is rate-limited per key and per client source. Both limits are on by default.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `COLLECTOR_RATE_LIMIT_PER_KEY` | `100` | requests per second per write key, burst 200 |
+| `COLLECTOR_RATE_LIMIT_PER_SOURCE` | `50` | requests per second per client address, burst 100 |
+| `COLLECTOR_TRUST_PROXY` | off | take the client address from the first `x-forwarded-for` entry instead of the socket |
+
+`0` disables a limit. A request over a limit gets `429`, a plain-text body, and a `retry-after` header in seconds. The check runs before the collector reads the body, so a `429` writes nothing and never reaches a checkpoint.
+
+Leave `COLLECTOR_TRUST_PROXY` off unless the collector sits behind an ingress you control. Behind one, every request arrives from the ingress, so the per-source bucket only sees distinct clients through that header; trusting it without an ingress lets any client choose its own bucket. The hosted collector sets it in `deploy.nix`.
+
+The defaults are a starting point, not load-tested numbers. Raise them if real traffic is throttled.
+
 After ingest, refresh caches. This returns HTTP 204 with an empty body. The collector also POSTs the writer instance and root URLs from `COLLECTOR_PANEL_NOTIFY_URLS` when a request resolves at least one row, including a deduplicated retry.
 
 ```bash

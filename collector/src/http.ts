@@ -7,6 +7,7 @@ import { insertEvents, insertLogs, insertMetrics, insertSpans } from "./persist"
 import { parseThinMetrics } from "./metrics_fill";
 import { resolveInstance } from "./instance";
 import { proxyQuack, shouldProxyQuack } from "./quack";
+import { createRateLimiter } from "./ratelimit";
 import { ensureInstanceSchema } from "./schemas";
 import { readSdkJs } from "./sdk_js";
 import { parseEvent, validateBodySize } from "./validate";
@@ -24,6 +25,7 @@ const CORS_HEADERS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",
   "access-control-allow-headers": "authorization, content-type",
+  "access-control-expose-headers": "retry-after",
 };
 
 function isIngestCorsPath(pathname: string): boolean {
@@ -40,6 +42,37 @@ function withCors(res: Response, pathname: string): Response {
     status: res.status,
     statusText: res.statusText,
     headers,
+  });
+}
+
+/** Longest accepted forwarded address, so a header cannot bloat limiter keys. */
+const MAX_SOURCE_LENGTH = 128;
+
+type RequestIpServer = {
+  requestIP(req: Request): { address: string } | null;
+};
+
+/**
+ * The client address used for the per-source bucket: the first
+ * `x-forwarded-for` entry when the collector trusts its proxy, the socket
+ * address otherwise. `null` when neither is available, which skips the bucket.
+ */
+export function clientSource(
+  req: Request,
+  server: RequestIpServer,
+  trustProxy: boolean,
+): string | null {
+  if (trustProxy) {
+    const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+    if (forwarded) return forwarded.slice(0, MAX_SOURCE_LENGTH);
+  }
+  return server.requestIP(req)?.address ?? null;
+}
+
+function tooMany(retryAfterSec: number): Response {
+  return new Response("too many requests", {
+    status: 429,
+    headers: { "retry-after": String(retryAfterSec) },
   });
 }
 
@@ -60,6 +93,10 @@ export function startCollectorHttp(
       ...cfg.panelNotifyUrls.keys(),
     ]),
   ];
+  const keyLimiter = createRateLimiter({ ratePerSec: cfg.rateLimitPerKey });
+  const sourceLimiter = createRateLimiter({
+    ratePerSec: cfg.rateLimitPerSource,
+  });
   const confirmedSchemas = new Set<string>();
   const pendingSchemaEnsures = new Map<string, Promise<void>>();
   const ensureSchemaOnce = async (instance: string) => {
@@ -80,7 +117,7 @@ export function startCollectorHttp(
   const server = Bun.serve({
     hostname: cfg.httpHost,
     port: cfg.httpPort,
-    async fetch(req) {
+    async fetch(req, server) {
       const url = new URL(req.url);
       if (isIngestCorsPath(url.pathname) && req.method === "OPTIONS") {
         return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -108,14 +145,21 @@ export function startCollectorHttp(
         if (req.method !== "POST") {
           return new Response("not found", { status: 404 });
         }
+        const source = clientSource(req, server, cfg.trustProxy);
+        if (source !== null) {
+          const sourceLimit = sourceLimiter.take(`ip:${source}`);
+          if (!sourceLimit.ok) return tooMany(sourceLimit.retryAfterSec);
+        }
         const resolved = resolveInstance(
           req.headers.get("authorization"),
-          cfg.instanceByKey,
+          cfg.writeKeyDigests,
           cfg.defaultInstance,
         );
         if (!resolved.ok) {
           return new Response("unauthorized", { status: 401 });
         }
+        const keyLimit = keyLimiter.take(resolved.instance);
+        if (!keyLimit.ok) return tooMany(keyLimit.retryAfterSec);
         const raw = await req.arrayBuffer();
         if (validateBodySize(raw.byteLength, url.pathname) === "too_large") {
           return new Response("too large", { status: 413 });

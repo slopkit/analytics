@@ -22,6 +22,7 @@
           COLLECTOR_DUCKDB_PATH = "/data/collector.duckdb";
           COLLECTOR_QUACK_URI = "quack:0.0.0.0:9494";
           COLLECTOR_QUACK_PROXY = "0";
+          COLLECTOR_TRUST_PROXY = "1";
           COLLECTOR_PANEL_NOTIFY_URLS = "slopkit:http://panel.rig-analytics.svc.cluster.local/internal/notify";
         };
       };

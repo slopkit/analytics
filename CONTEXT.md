@@ -28,6 +28,10 @@ _Avoid_: admin, global (unless you mean our hosted collector), superuser
 The Segment-style `Authorization: Basic` secret on `/v1`. The collector maps each key to one instance and stamps that column. It is not the Quack token.
 _Avoid_: namespace, API key (unless you mean this header), Quack token
 
+**Ingest rate limit**:
+A token bucket per write key and per client source, checked before the collector reads a request body. Over the limit is `429` with `retry-after`; a rate of `0` disables it. Each collector process limits on its own.
+_Avoid_: quota, WAF, billing limit
+
 **SDK**:
 The `@slopkit/analytics` library. Apps call `createAnalytics` and POST events and metrics to a collector over HTTP. It is not the panel and it does not speak Quack.
 _Avoid_: embeddable client, Quack client, DuckDB writer, web analytics
