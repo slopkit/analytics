@@ -56,13 +56,13 @@ _Avoid_: correlation id, tag
 A sample-based CPU profile: stacks (frames, leaf first) with a value each, a sample type, a unit and a sampling period. Stored one row per distinct stack.
 _Avoid_: trace, metric, flame graph
 
-**Change stream**:
-The collector's `GET /ws/events` server-sent events stream. An ingest that inserts rows sends `ChangeEvent {instance, tables, seq}` frames to the subscribers holding that instance's Quack token, and a `root` token sees every instance. A consumer resumes with `Last-Event-ID`; the sequence is stored in `collector_change_seq` while the replay backlog is in memory.
-_Avoid_: WebSocket, webhook, callback, notify URL (that is the panel refresh POST)
-
 **Relay**:
 Forwarding `relay_outbox` rows (path + body) to an upstream collector, unless opt-out is on. DuckDB insert triggers create those rows. The loop does not know which domain table produced a row.
 _Avoid_: replication, sync, Quack attach, per-event filter
+
+**Change stream**:
+The collector's `GET /ws/events` server-sent events stream. An ingest that inserts rows sends `ChangeEvent {instance, tables, seq}` frames to the subscribers holding that instance's Quack token, and a `root` token sees every instance. A consumer resumes with `Last-Event-ID`; the sequence is stored in `collector_change_seq` while the replay backlog is in memory.
+_Avoid_: WebSocket, webhook, callback, notify URL (that is the panel refresh POST)
 
 **Opt-out**:
 One local switch that stops all relay. The collector still writes the local DuckDB.
