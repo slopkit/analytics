@@ -14,6 +14,7 @@ include:
 stages:
   - sync
   - deploy
+  - maintenance
 
 .publish_collector_bun:
   tags:
