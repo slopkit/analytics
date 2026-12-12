@@ -92,6 +92,17 @@ init({
 
 Use the write key when connecting to a hosted collector.
 
+Every instrument is on by default. Turn one off with `instruments`, for example
+on a site whose links show people's names or posts (a `Click` carries up to 256
+characters of the clicked element's text):
+
+```typescript
+init({ writeKey: "write-key", host: "https://analytics.example", instruments: { clicks: false } });
+```
+
+The keys are `page`, `vitals`, `navigation`, `scroll`, `engagement`, `forms`,
+`errors` and `clicks`.
+
 Install from the GitLab npm registry (`slopkit/analytics`):
 
 ```
@@ -115,9 +126,10 @@ Gawk providers use `GET /ws/events` instead. It requires
 401) and answers with `text/event-stream`. An ingest that inserts rows sends one
 `ChangeEvent {instance, tables, seq}` frame for the token's instance; a retried
 batch whose rows all dedupe inserts nothing and sends no frame. `tables` names
-the table to recopy from Quack: `events`, `metrics`, `otel_spans`, or
-`otel_logs`; today every frame names exactly one. A `root` token receives
-frames from every instance.
+every stored table that took rows in that ingest, so a `/v1/logs` request that
+carries function coverage lists both `otel_logs` and `function_coverage`;
+recopy each table in the list. A `root` token receives frames from every
+instance.
 
 `Last-Event-ID: <seq>` replays the events this collector process still retains
 above that sequence (the newest 1024). The sequence is per instance and the

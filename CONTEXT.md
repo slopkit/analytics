@@ -44,6 +44,18 @@ _Avoid_: span, log, metric, observation
 A caller-named numeric point (`name` + `value`) with optional opaque attributes. On ingest, a raw `value` is stored as a one-observation aggregate: `count=1`, `sum`/`min`/`max`=`value`, and `buckets` with 1 in the matching default bound. A later merge can add rows. A view may still use `quantile_cont(value, …)`.
 _Avoid_: track event, product series, slopkit metric
 
+**Function Coverage**:
+The functions (with file, position and execution count) that ran while serving the requests of one Request Key, as a Stalker Sensor reports them. Stored one row per executed function in its own table, with the Request Key's Scenario and Step split out for querying. Read back per trace id, Request Key, Scenario or Step.
+_Avoid_: code coverage, log, span, event
+
+**Request Key**:
+The baggage entries (default `hunt.scenario` and `hunt.step`) a Sensor files a request's Signals under. Stored whole as `request_key`, with Scenario and Step as their own columns.
+_Avoid_: correlation id, tag
+
+**Profile**:
+A sample-based CPU profile: stacks (frames, leaf first) with a value each, a sample type, a unit and a sampling period. Stored one row per distinct stack.
+_Avoid_: trace, metric, flame graph
+
 **Change stream**:
 The collector's `GET /ws/events` server-sent events stream. An ingest that inserts rows sends `ChangeEvent {instance, tables, seq}` frames to the subscribers holding that instance's Quack token, and a `root` token sees every instance. A consumer resumes with `Last-Event-ID`; the sequence is stored in `collector_change_seq` while the replay backlog is in memory.
 _Avoid_: WebSocket, webhook, callback, notify URL (that is the panel refresh POST)
