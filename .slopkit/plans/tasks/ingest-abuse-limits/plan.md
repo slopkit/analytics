@@ -1,157 +1,144 @@
 ---
 title: Rate-limit the public analytics write key and compare it in constant time
-status: status::draft
+status: status::ready
 kind: task
 ---
 
 # Rate-limit the public analytics write key and compare it in constant time
 
-**What to build:** The marketing write key stays public on purpose. Ingest gets a
-per-key and per-source rate limit that returns 429, and the write-key comparison no
-longer short-circuits on string equality. A published `sk_` cannot cheaply flood the
-`slopkit` instance.
+**Outcome:** a published `sk_` cannot cheaply flood the `slopkit` instance. Ingest
+answers 429 with `retry-after` once a write key or a client source exceeds its bucket,
+the write-key check no longer short-circuits on string equality, and local-first
+ingest with no key keeps working exactly as it does now.
 
-**Blocked by:** None. Can start immediately.
+**Source:** 2026-09-19 security review, findings M2, C-02, C-06. No exploit PoCs: checks
+assert status codes and bucket behaviour, never timing distributions.
 
-**Source:** 2026-09-19 security review, findings M2, C-02, C-06. Repo
-`slopkit/analytics`. One task, no epic. No exploit PoCs: tests assert status codes
-and bucket behaviour, never timing distributions.
+## Problem and evidence
 
-## Decisions to confirm
+Two things in the ingest path are wrong under abuse, and the review found both.
 
-These are the calls I made; they are the review points for Witold.
+The presented write key is compared by a `Map` lookup on the raw secret
+(`collector/src/instance.ts`). Equality returns at the first differing byte, so the
+comparison leaks how much of a guessed key is right — and with the marketing key public,
+the secret is not secret anyway, leaving cost as the only control.
 
-1. **Two buckets, same limiter.** Per write key (post-auth, keyed by `instance`, so
-   the raw secret is never a map key) and per client source IP. A per-key bucket
-   alone lets one attacker starve every honest client of that key; a per-IP bucket
-   alone is defeated by address rotation. Both come from the same token-bucket
-   implementation, so the second costs a few lines.
-2. **Defaults on by default.** 100 rps per key, 50 rps per source, burst = 2× the
-   rate. `0` disables. Starting numbers, not load-tested truth — say so in USAGE.md
-   so a launch can raise them before someone files a bug.
-3. **Hash first, then `timingSafeEqual`; no early exit.** Keys are compared as
-   SHA-256 digests (fixed 32 bytes, which is also what `timingSafeEqual` requires)
-   over every configured key with the match accumulated rather than returned early.
-   This is the literal reading of the acceptance criterion and is auditable.
-4. **Source IP is the socket address unless `COLLECTOR_TRUST_PROXY` is on.** Behind
-   the hosted ingress every request arrives from the ingress, so per-source limiting
-   is useless without `x-forwarded-for`; trusting that header unconditionally would
-   let any client pick its own bucket. Default off; `deploy.nix` sets it.
-5. **429 is plain text with `retry-after`, shaped like the existing errors.** No new
-   error envelope, no JSON body, and it goes through `withCors` like every other
-   ingest response so the browser SDK can see it.
-6. **Rate-limit before the body is read.** The check sits after auth resolution and
-   before `req.arrayBuffer()`, so a flood is not also a 4 MiB allocation and a
-   `CHECKPOINT` per request.
+Nothing bounds how often a key may be used. One published key can drive unlimited
+batches, each buffering up to the body limit and reaching `CHECKPOINT`; the `slopkit`
+instance shares that fate with every other caller. Ingest has no 429 at all today, so a
+client has no signal to back off.
 
-## Files
+## In scope
 
-- `collector/src/ratelimit.ts` (new) — token bucket, injected clock, idle eviction
-- `collector/src/instance.ts` — digest lookup replaces `Map.get` on raw keys
-- `collector/src/config.ts` — limiter env, digested key map, `trustProxy`
-- `collector/src/http.ts` — limiter call site in `respond()`, client-IP helper
-- `collector/tests/ratelimit.test.ts` (new), `collector/tests/instance_http.test.ts`
-- `USAGE.md` (env + 429), `CONTEXT.md` (one term: ingest rate limit)
-
-## Approach
-
-**`collector/src/ratelimit.ts`.** `createRateLimiter({ ratePerSec, burst, now })`
-returning `{ take(bucket: string): { ok: true } | { ok: false; retryAfterSec: number } }`.
-Classic token bucket: `tokens = min(burst, tokens + elapsed * rate)` on access, consume
-one on `ok`, `retryAfterSec` = the time until one token refills, rounded up, minimum 1.
-`ratePerSec <= 0` returns `ok` without touching the map. `now` is injected so tests use
-a fake clock instead of sleeping.
-
-The map is the memory risk: an attacker with many source addresses grows it unbounded.
-Sweep lazily on insert (drop buckets idle longer than a full refill) and cap entries —
-evict the least recently seen when the cap is hit. Both are a handful of lines and both
-get a test.
-
-**`collector/src/instance.ts`.** `resolveInstance` keeps its current signature and
-contract — empty map still stamps the default instance with no key, which is the
-local-first path and must stay open. What changes: the config supplies digests instead
-of raw keys, and the presented key is hashed the same way before comparison.
-
-```ts
-// shape, not the final code
-function keyDigest(key: string): Buffer;          // sha256, 32 bytes
-const matched = keyDigests.findIndex((d) => timingSafeEqual(d, presented));
-```
-
-Loop over all digests, no early `return` inside the loop, then map the index back to the
-instance. Also reject an `authorization` header longer than 512 bytes before decoding,
-and keep decoding tolerant — malformed base64 must produce `{ ok: false }` (401), never a
-throw that surfaces as 503. `config.ts` derives the digest list from `writeKeys` at load,
-so `instanceByKey` disappears from `CollectorConfig`.
-
-**`collector/src/http.ts`.** One limiter instance per server, created in
-`startCollectorHttp`. In `respond()`, after `resolveInstance` succeeds and before the body
-read:
-
-```ts
-const key = limiter.take(resolved.instance);
-if (!key.ok) return tooMany(key.retryAfterSec);
-const ip = limiter.take(`ip:${clientSource(req, server, cfg.trustProxy)}`);
-if (!ip.ok) return tooMany(ip.retryAfterSec);
-```
-
-Prefix the IP bucket (`ip:`) so it can never collide with an instance name, and skip the
-IP bucket when the address is unavailable. `clientSource` uses `server.requestIP(req)`
-from Bun's `fetch(req, server)` argument, and reads the first `x-forwarded-for` entry only
-when `trustProxy` is set. Auth failures stay 401 and are not rate-limited by key — the IP
-bucket is what covers unauthenticated floods.
-
-**Tests.** `ratelimit.test.ts`: burst then 429, refill with the clock advanced, `0`
-disables, idle buckets evicted, cap honoured, `retryAfterSec >= 1`. `instance_http.test.ts`
-gets cases with small limits passed through `startCollector`: same-key flood → 429 with
-`retry-after` and CORS headers, second key unaffected, unknown key still 401, and
-`resolveInstance` returning the right instance for keys that share a prefix (`sk_a` vs
-`sk_ab`) — a correctness test for the loop, deliberately not a timing assertion.
-
-**Docs.** USAGE.md: the three env vars, the 429 contract, and the note that the defaults
-are a starting point. CONTEXT.md: one line for *ingest rate limit* beside the existing
-terms.
-
-## Acceptance
-
-- [ ] Presented write keys are hashed and compared with `crypto.timingSafeEqual` over
-      all configured digests, with no early exit and no raw-key equality check left on
-      the ingest path.
-- [ ] Ingest is rate-limited per write key and per client source, with the documented
-      defaults, and returns 429 with `retry-after` and CORS headers.
-- [ ] The limiter is checked before the body is buffered, and `429` never reaches
-      persist or `CHECKPOINT`.
-- [ ] Limiter state is bounded: idle buckets evicted and a hard entry cap enforced.
-- [ ] Limiter can be disabled (`0`) and configured by env; `COLLECTOR_TRUST_PROXY`
-      gates `x-forwarded-for`.
-- [ ] The no-key local-first path still stamps `COLLECTOR_INSTANCE` unchanged.
-- [ ] Tests cover burst/reject/refill/429/isolation/prefix-key correctness. No exploit
-      PoCs, no timing assertions.
-- [ ] USAGE.md and CONTEXT.md updated.
-
-## Verify
-
-- `bash scripts/with-libstdcxx bun test collector/tests/ratelimit.test.ts collector/tests/instance_http.test.ts`
-- `bash scripts/with-libstdcxx bun test` — full suite, including the existing
-  `instance.test.ts` and `cors.test.ts`, which must pass unmodified except where the
-  digest map changes the config shape.
-- Manual: start `rat`, POST a burst with one key until 429, confirm `retry-after` and
-  that a second key still gets 200.
+- Per-write-key and per-client-source limits on ingest, with 429 and `retry-after`.
+- Constant-time comparison of the presented key against every configured key, no early exit.
+- Both limits and the proxy-trust switch configured by env; `0` disables a limit.
+- Bounded limiter memory: idle buckets evicted, hard entry cap.
+- The 429 shaped like existing ingest errors — plain text, CORS headers — and emitted
+  before the body is buffered.
+- USAGE.md and CONTEXT.md updated.
 
 ## Out of scope
 
-Explicitly not here, so the review does not read as unfinished work. SDK/client backoff on
-429 is a separate concern in `packages/`; persistence or cross-replica sharing of counters
-(each collector process limits independently); WAF/CDN level protection; per-event or
-per-byte quotas; panel changes; and any change to the empty-map default-instance
-behaviour, which is deliberate for local use.
+- SDK/client backoff on 429; that is a `packages/` concern with its own review.
+- Persistence or cross-process sharing of counters; each collector limits independently.
+- WAF/CDN protection, per-event or per-byte quotas, panel changes.
+- The empty-key-map default-instance path, which stays open by design for local use.
 
-## Risks
+## Risks and unknowns
 
-- **Default numbers throttle real traffic.** Mitigation: documented, configurable, and
-  a clear 429 with `retry-after`.
-- **Per-source limits misattribute behind the ingress.** Mitigation: `trustProxy` off by
-  default and set explicitly in `deploy.nix`; sockets are the fallback.
-- **Limiter map becomes the attack.** Mitigation: eviction plus cap, both tested.
-- **Digest loop cost per request.** Linear in the number of configured keys (single
-  digits here), and it runs before any I/O.
+- **The defaults throttle real traffic.** 100 rps per key and 50 rps per source are a
+  guess, not load-tested truth. Check: raise and lower both through env against a running
+  collector and see the boundary move; fallback: documented knobs and a plain "these are
+  starting numbers" line in USAGE.md.
+- **Per-source limits misattribute behind the hosted ingress**, where every socket is the
+  ingress. Check: with `COLLECTOR_TRUST_PROXY` set a request carrying `x-forwarded-for`
+  resolves the client address, and with it unset the socket address wins. Fallback:
+  sockets only; per-key limiting still holds.
+- **The limiter map becomes the attack** when sources rotate. Check: fill past the entry
+  cap and advance the clock past idle eviction; state stays bounded and a live bucket
+  either survives or is evicted fairly. Fallback: a cap small enough that the worst case
+  is a few MB.
+- **A malformed `authorization` must not throw** and surface as 503. Check: garbage,
+  truncated base64, and an oversized header all yield 401.
+- **Digest loop cost per request** is linear in configured keys (single digits here) and
+  runs before any I/O. Noted so nobody adds a per-request allocation to "fix" it.
+
+## Dependencies
+
+None. Can start immediately.
+
+## Approach
+
+The key check stays where it is (`resolveInstance`) and keeps its contract: an empty key
+map stamps the default instance with no key, which is the local-first path. Config
+supplies SHA-256 digests instead of raw keys and the presented key is digested the same
+way; the loop over all digests accumulates a match index rather than returning inside the
+loop, then maps the index back to the instance. Digesting first gives a fixed 32-byte
+compare — what `crypto.timingSafeEqual` requires — and removes length as a signal. Reject
+an oversized header before decoding and treat undecodable input as an auth failure.
+`instanceByKey` disappears from the config surface; nothing else should read raw keys.
+
+The limiter is its own module with an injected clock, so tests advance time instead of
+sleeping: a factory taking rate, burst, and `now`, whose `take(bucket)` returns ok or a
+retry delay in whole seconds (minimum 1). Refill on access, consume one on success, skip
+the map entirely when the rate is `<= 0`, sweep buckets idle past a full refill on insert,
+and evict least-recently-seen above a hard cap.
+
+Each request takes two buckets from the same limiter: the resolved instance after auth,
+and the client source under a prefix that cannot collide with an instance name. A per-key
+bucket alone lets one attacker starve every honest holder of that key; a per-source bucket
+alone is defeated by address rotation — the second bucket costs a few lines, so both. The
+source is the socket address via Bun's `server.requestIP`, or the first `x-forwarded-for`
+entry only when `COLLECTOR_TRUST_PROXY` is set; trusting the header unconditionally would
+let any client choose its bucket, so it is off by default and `deploy.nix` turns it on for
+the hosted ingress. Skip the source bucket when no address is available; auth failures
+stay 401 and are covered by the source bucket, not by a key.
+
+The call site is the ingest request handler, after instance resolution and before the
+body is read, so a flood is not also a body allocation and a `CHECKPOINT` per request.
+The 429 goes through the same CORS wrapper as other ingest responses and carries
+`retry-after`; no new error envelope, so the browser SDK can observe it. Rejected: a
+shared counter store (out of scope), a per-key bucket alone, and trusting
+`x-forwarded-for` by default.
+
+## Acceptance criteria
+
+- A valid key with tokens in both buckets is accepted; once that key's bucket is empty the
+  response is 429 with a `retry-after` of at least one second and the usual CORS headers.
+- Exceeding the source bucket from one address returns 429 even for a different valid key,
+  and a key exhausted on one address does not block a different key from another address.
+- With `COLLECTOR_TRUST_PROXY` unset the socket address is the source; with it set, the
+  first `x-forwarded-for` entry is.
+- A 429 response never reaches persistence or `CHECKPOINT`.
+- With both rates set to `0`, a burst that would otherwise be limited is accepted.
+- Presented keys are compared against every configured digest with
+  `crypto.timingSafeEqual`, with no early exit and no raw-key equality left on the ingest
+  path; keys that share a prefix each resolve to their own instance.
+- An unknown, malformed, or oversized `authorization` value yields 401, never 500 or 503.
+- The no-key local-first configuration still stamps `COLLECTOR_INSTANCE` with no key.
+- Under many distinct sources, limiter state stays bounded: idle buckets are evicted and
+  the entry cap holds.
+- USAGE.md documents the env knobs, the 429 contract, and that the defaults are a starting
+  point; CONTEXT.md defines *ingest rate limit*.
+
+## Proof
+
+- `bash scripts/with-libstdcxx bun test collector/tests/ratelimit.test.ts collector/tests/instance_http.test.ts`
+  — burst, reject, refill on a fake clock, disable, idle eviction, entry cap, minimum
+  `retry-after`; HTTP cases for 429 with `retry-after` and CORS, second-key isolation,
+  401 on bad auth, and prefix-sharing keys resolving to different instances.
+- `bash scripts/with-libstdcxx bun test` — full suite, including the existing
+  `instance.test.ts` and `cors.test.ts`, unmodified except where the config shape changes.
+- Manual: start `rat`, POST a burst with one key until 429, confirm `retry-after` and that
+  a second key still gets 200.
+- No timing assertions and no exploit PoCs; the compare is proven by code shape and the
+  prefix-correctness case.
+
+## Decisions
+
+Settled when this plan was approved: two buckets from one limiter; defaults 100 rps per
+key and 50 rps per source, burst 2× the rate, `0` disables; hash-then-`timingSafeEqual`
+with no early exit; `COLLECTOR_TRUST_PROXY` off by default and set in `deploy.nix`; a
+plain-text 429 with `retry-after` through the CORS wrapper; the limit checked before the
+body is read. No open decisions remain.
