@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 use tokio::sync::Mutex as AsyncMutex;
@@ -9,8 +10,8 @@ use tokio::sync::Mutex as AsyncMutex;
 use crate::auth::authorization_header;
 use crate::chunk::{json_byte_length, pack_chunks};
 use crate::types::{
-    EventCall, MetricOpts, MetricPoint, EVENT_BATCH_MAX_BYTES, METRIC_BATCH_MAX_BYTES,
-    SINGLE_ITEM_MAX_BYTES,
+    EventCall, MetricOpts, MetricPoint, DEFAULT_TIMEOUT_MS, EVENT_BATCH_MAX_BYTES, MAX_QUEUED,
+    METRIC_BATCH_MAX_BYTES, SINGLE_ITEM_MAX_BYTES,
 };
 
 #[derive(Debug, Clone)]
@@ -24,12 +25,16 @@ impl fmt::Display for AnalyticsError {
 
 impl std::error::Error for AnalyticsError {}
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct AnalyticsOptions {
     pub host: String,
     pub write_key: Option<String>,
     /// Accepted for API parity with the JS SDK; flushing is explicit here.
     pub flush_interval_ms: Option<u64>,
+    /// How long one POST may take (connect to last byte). Defaults to
+    /// [`DEFAULT_TIMEOUT_MS`], so a collector that stops answering cannot
+    /// hold `flush` forever.
+    pub timeout_ms: Option<u64>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -59,7 +64,10 @@ pub struct Analytics {
 
 /// Create an analytics client for a local or hosted collector.
 pub fn create_analytics(opts: AnalyticsOptions) -> Analytics {
+    let timeout = Duration::from_millis(opts.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS));
     let client = reqwest::Client::builder()
+        .timeout(timeout)
+        .connect_timeout(timeout)
         .build()
         .unwrap_or_else(|_| reqwest::Client::new());
     Analytics {
@@ -127,11 +135,14 @@ impl Analytics {
         {
             return;
         }
-        self.inner
-            .queue
-            .lock()
-            .expect("analytics queue")
-            .push(Queued { kind, body });
+        let mut queue = self.inner.queue.lock().expect("analytics queue");
+        queue.push(Queued { kind, body });
+        keep_newest(&mut queue);
+    }
+
+    /// Items waiting for the next flush.
+    pub fn queued(&self) -> usize {
+        self.inner.queue.lock().expect("analytics queue").len()
     }
 
     fn event(&self, kind: &str, body: EventCall) {
@@ -249,6 +260,7 @@ impl Analytics {
             let mut next: Vec<Queued> = failed;
             next.extend(queue.drain(..));
             *queue = next;
+            keep_newest(&mut queue);
         }
         match first_error {
             Some(err) => Err(err),
@@ -287,6 +299,15 @@ impl Analytics {
     }
 }
 
+/// Drops the oldest items past [`MAX_QUEUED`], so a collector that stays
+/// down cannot grow the queue without bound.
+fn keep_newest(queue: &mut Vec<Queued>) {
+    if queue.len() > MAX_QUEUED {
+        let excess = queue.len() - MAX_QUEUED;
+        queue.drain(..excess);
+    }
+}
+
 fn clone_queued(item: &Queued) -> Queued {
     Queued {
         kind: item.kind,
@@ -310,7 +331,7 @@ fn chrono_like_now() -> String {
     let secs = now.as_secs();
     let millis = now.subsec_millis();
     let days = secs / 86_400;
-    let (year, month, day) = civil_from_days(days as i64 + 719_468);
+    let (year, month, day) = civil_from_days(days as i64);
     let tod = secs % 86_400;
     format!(
         "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{millis:03}Z",
@@ -320,9 +341,10 @@ fn chrono_like_now() -> String {
     )
 }
 
-/// Howard Hinnant's civil-from-days algorithm.
+/// Howard Hinnant's civil-from-days algorithm: days since 1970-01-01 to
+/// (year, month, day). The shift moves the epoch to 0000-03-01.
 fn civil_from_days(z: i64) -> (i64, u32, u32) {
-    let z = z - 719_468;
+    let z = z + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
     let doe = z - era * 146_097;
     let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
@@ -340,11 +362,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn civil_from_days_counts_from_the_unix_epoch() {
+        assert_eq!(civil_from_days(0), (1970, 1, 1));
+        assert_eq!(civil_from_days(11_016), (2000, 2, 29));
+        assert_eq!(civil_from_days(19_723), (2024, 1, 1));
+        assert_eq!(civil_from_days(-1), (1969, 12, 31));
+    }
+
+    #[test]
+    fn stamps_this_year() {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        // 365.2425 days a year on average; good to within a day or two.
+        let year = 1970 + secs * 10_000 / (86_400 * 3_652_425);
+        let stamp = chrono_like_now();
+        let stamped: u64 = stamp[..4].parse().unwrap();
+        assert!(stamped.abs_diff(year) <= 1, "{stamp}");
+    }
+
+    #[test]
     fn enqueue_requires_identity_and_event_name() {
         let analytics = create_analytics(AnalyticsOptions {
             host: "http://127.0.0.1:1".into(),
-            write_key: None,
-            flush_interval_ms: None,
+            ..Default::default()
         });
         // No identity → dropped.
         analytics.events_track(EventCall {
@@ -368,10 +410,69 @@ mod tests {
     fn metric_requires_finite_value() {
         let analytics = create_analytics(AnalyticsOptions {
             host: "http://127.0.0.1:1".into(),
-            write_key: None,
-            flush_interval_ms: None,
+            ..Default::default()
         });
         analytics.metrics_record("rig.session.count", 1.0, MetricOpts::default());
         assert_eq!(analytics.inner.queue.lock().unwrap().len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod limits {
+    use super::*;
+
+    fn unreachable() -> Analytics {
+        create_analytics(AnalyticsOptions {
+            host: "http://127.0.0.1:1".into(),
+            timeout_ms: Some(200),
+            ..Default::default()
+        })
+    }
+
+    fn track(analytics: &Analytics, n: usize) {
+        analytics.events_track(EventCall {
+            anonymous_id: Some("a".into()),
+            event: Some(format!("e{n}")),
+            ..Default::default()
+        });
+    }
+
+    #[test]
+    fn the_queue_keeps_the_newest_items() {
+        let analytics = unreachable();
+        for n in 0..MAX_QUEUED + 5 {
+            track(&analytics, n);
+        }
+        let queue = analytics.inner.queue.lock().unwrap();
+        assert_eq!(queue.len(), MAX_QUEUED);
+        assert_eq!(queue[0].body["event"], "e5");
+    }
+
+    #[tokio::test]
+    async fn a_failed_flush_requeues_within_the_limit() {
+        let analytics = unreachable();
+        for n in 0..3 {
+            track(&analytics, n);
+        }
+        assert!(analytics.flush().await.is_err());
+        assert_eq!(analytics.queued(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_silent_collector_times_out() {
+        // Accepts the connection and never answers.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let host = format!("http://{}", listener.local_addr().unwrap());
+        let analytics = create_analytics(AnalyticsOptions {
+            host,
+            timeout_ms: Some(300),
+            ..Default::default()
+        });
+        track(&analytics, 0);
+        let started = std::time::Instant::now();
+        let result = analytics.flush().await;
+        assert!(result.is_err());
+        assert!(started.elapsed() < Duration::from_secs(5));
+        drop(listener);
     }
 }

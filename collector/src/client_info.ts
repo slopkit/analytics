@@ -1,0 +1,63 @@
+import { isIP } from "node:net";
+
+export type ClientInfo = { ip?: string; country?: string };
+
+// "XX" is Cloudflare's "unknown" and "T1" its Tor marker. Neither is a country.
+const NOT_A_COUNTRY = new Set(["XX", "T1"]);
+
+export function normalizeIp(raw: string | null | undefined): string | undefined {
+  let value = (raw ?? "").trim();
+  if (!value) return;
+  const bracketed = value.match(/^\[([^\]]+)\](?::\d+)?$/);
+  if (bracketed) value = bracketed[1]!;
+  else if (/^\d{1,3}(?:\.\d{1,3}){3}:\d+$/.test(value)) value = value.slice(0, value.lastIndexOf(":"));
+  if (value.toLowerCase().startsWith("::ffff:") && isIP(value.slice(7)) === 4) value = value.slice(7);
+  return isIP(value) ? value.toLowerCase() : undefined;
+}
+
+export function normalizeCountry(raw: string | null | undefined): string | undefined {
+  const value = (raw ?? "").trim().toUpperCase();
+  return /^[A-Z]{2}$/.test(value) && !NOT_A_COUNTRY.has(value) ? value : undefined;
+}
+
+export type ClientInfoOptions = {
+  // Read the address and country from request headers. Off: the socket peer.
+  trustProxy: boolean;
+  // Header holding the visitor's address. For a list such as X-Forwarded-For
+  // the last entry is used: it is the one the nearest proxy added, while the
+  // entries before it can be written by the client.
+  ipHeader: string;
+  // Header holding the visitor's two-letter country. Empty: no country.
+  countryHeader: string;
+};
+
+// The address the request came from, and the country the edge reports for it.
+// Header values are only believed when the deployment says a proxy it controls
+// sets them; any caller can send them otherwise.
+export function clientInfo(
+  headers: Headers,
+  peer: string | undefined,
+  opts: ClientInfoOptions,
+): ClientInfo {
+  let ip: string | undefined;
+  let country: string | undefined;
+  if (opts.trustProxy) {
+    const raw = opts.ipHeader ? headers.get(opts.ipHeader) : null;
+    ip = normalizeIp(raw?.split(",").pop());
+    country = opts.countryHeader ? normalizeCountry(headers.get(opts.countryHeader)) : undefined;
+  }
+  ip ??= normalizeIp(peer);
+  return { ...(ip ? { ip } : {}), ...(country ? { country } : {}) };
+}
+
+// The client cannot vouch for its own address, so these keys are always
+// replaced with what the collector saw.
+export function stampContext(context: unknown, info: ClientInfo): Record<string, unknown> {
+  const base =
+    context && typeof context === "object" && !Array.isArray(context)
+      ? { ...(context as Record<string, unknown>) }
+      : {};
+  delete base.ip;
+  delete base.country;
+  return { ...base, ...info };
+}

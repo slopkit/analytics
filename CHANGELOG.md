@@ -4,8 +4,23 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Added `context.browser` to web SDK events: the browser's own Client Hints brands (so Edge, Opera, Brave and Samsung Internet are not reported as Chrome), `mobile` and `platform`, plus `brave`, `touch` points (an iPad that sends a Mac user agent has touch), `webdriver` for automation, `standalone` for installed apps, and `dark` for the colour scheme. The user agent string is still sent and still parsed by the panel, so the SDK carries no parser. The change adds about 300 bytes gzipped (5.2 KB to 5.5 KB).
+- Added `context.ip` and `context.country` to every stored event. The collector sets them from what it saw and replaces any value the client sent. By default it stores the socket address and no country. `COLLECTOR_TRUST_PROXY=1` reads the address from `COLLECTOR_CLIENT_IP_HEADER` (default `X-Forwarded-For`, last entry) and the country from `COLLECTOR_COUNTRY_HEADER` (default none). Name only headers that a proxy you control sets, because any caller can send them otherwise. The hosted collector uses `CF-Connecting-IP` and `CF-IPCountry`, and `COLLECTOR_TRUST_PROXY` comes from a CI/CD variable of the same name.
+- Added relative imports in report pages: a page in `pages/` can import from its panel repo, for example `import { Visits } from "../components/Visits"`. Imports that leave the repo are not resolved.
+
+### Changed
+
+- Changed `POST /internal/notify` to answer HTTP 202 at once and run one coalesced refresh in the background, so a burst of ingest batches no longer starts a refresh per batch.
+
 ### Fixed
 
+- Fixed the Rust SDK stamping events and metrics that had no `timestamp` or `time` with a date in year 57, so they fell outside every time-bounded panel query. Rows already stored that way keep the wrong date.
+- Fixed a refused collector `CHECKPOINT` turning a stored ingest into a 503 that every SDK resent, which let the WAL grow without bound. Checkpoints now log the failure instead of failing the request, retry on a timer between ingests, and a starting server answers `/health` while a large WAL replays so the liveness probe does not kill the pod.
+- Fixed the panel dropping a refresh notification that arrived as the previous refresh was finishing, which left caches stale until the next ingest batch.
+- Fixed the panel dropping its collector attach during a cache refresh, which stopped `/api/infer` and `/api/cache/*` from answering until the panel restarted.
+- Fixed `/api/infer` reading one row per event into memory on every page load; it now returns counts aggregated in DuckDB.
 - Fixed the panel crashing on every boot once an instance had more than 30,000 events. The collector and the panel no longer let DuckDB shred VARIANT row groups.
 - Fixed the panel staying up after a failed boot and answering HTTP 500 with the same error. It now logs `panel boot failed:` and exits with status 1.
 - Fixed a transient panel repo sync failure taking the panel down. The panel logs `panel repo sync failed` and serves the checkout already on disk until the next pull.

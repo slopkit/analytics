@@ -10,7 +10,7 @@ import {
   type CacheEntry,
 } from "./cache";
 import type { PanelConfig } from "./config";
-import { applyHouseMacros, reattachCollector, type PanelDb } from "./db";
+import { applyHouseMacros, reattachCollector, withPanelLock, type PanelDb } from "./db";
 import { ensurePanelRepo, panelRepoStatus, repoHead } from "./git";
 import { inferEvents, inferMetrics, promoteEvent, promoteMetric } from "./infer";
 import { dirname, join } from "node:path";
@@ -31,13 +31,21 @@ export type PanelState = {
   entries: CacheEntry[];
 };
 
-async function refresh(state: PanelState, name?: string) {
+export function refresh(state: PanelState, name?: string): Promise<void> {
+  return withPanelLock(state.db, () => refreshUnlocked(state, name));
+}
+
+async function refreshUnlocked(state: PanelState, name?: string) {
   await applyHouseMacros(state.db.connection);
-  await reattachCollector(state.db.connection, {
-    quackUri: state.cfg.quackUri,
-    token: state.cfg.quackToken,
-    filePath: state.cfg.collectorDuckdbPath || undefined,
-  });
+  await reattachCollector(
+    state.db.connection,
+    {
+      quackUri: state.cfg.quackUri,
+      token: state.cfg.quackToken,
+      filePath: state.cfg.collectorDuckdbPath || undefined,
+    },
+    state.cfg.instance,
+  );
   const queries = discoverQueries([
     { root: panelRoot, pagesDir: "system-pages" },
     { root: state.cfg.repoRoot },
@@ -124,6 +132,40 @@ async function pullPanelRepo(boot: PanelBoot): Promise<Response> {
   return Response.json(panelRepoStatus(cfg.repoRoot, cfg.repoUrl, cfg.repoBranch));
 }
 
+type NotifyQueue = { kick(state: PanelState): void };
+
+// The collector POSTs once per ingest batch. Refresh takes long enough that
+// batches overlap, so run at most one refresh and fold every notification
+// that arrives meanwhile into the next pass.
+function createNotifyQueue(): NotifyQueue {
+  let scheduled = false;
+  let running: Promise<void> | undefined;
+  let latest: PanelState | undefined;
+  const kick = (state: PanelState) => {
+    latest = state;
+    scheduled = true;
+    if (running) return;
+    running = (async () => {
+      while (scheduled) {
+        scheduled = false;
+        try {
+          await refresh(state);
+        } catch (err) {
+          console.error(
+            `panel notify refresh failed: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
+      }
+    })().finally(() => {
+      running = undefined;
+      // A notification can land between the loop's last check and this
+      // callback; start a fresh pass instead of dropping it.
+      if (scheduled && latest) kick(latest);
+    });
+  };
+  return { kick };
+}
+
 export function startPanelHttp(
   bind: Pick<PanelConfig, "httpHost" | "httpPort">,
   boot: Promise<PanelBoot>,
@@ -135,9 +177,13 @@ export function startPanelHttp(
   }).catch((err) => {
     error = err instanceof Error ? err : new Error(String(err));
   });
+  const notify = createNotifyQueue();
   const server = Bun.serve({
     hostname: bind.httpHost,
     port: bind.httpPort,
+    // The panel queues reads behind a refresh. Bun's 10s default closed the
+    // socket before a slow materialize finished and the browser showed 502.
+    idleTimeout: 120,
     async fetch(req) {
       const url = new URL(req.url);
       if (req.method === "GET" && url.pathname === "/health") {
@@ -145,7 +191,7 @@ export function startPanelHttp(
       }
       if (error) return new Response(error.message, { status: 500 });
       if (!ready) return new Response("starting", { status: 503 });
-      return panelFetch(ready, req, url);
+      return panelFetch(ready, notify, req, url);
     },
   });
   return {
@@ -156,7 +202,12 @@ export function startPanelHttp(
   };
 }
 
-async function panelFetch(boot: PanelBoot, req: Request, url: URL): Promise<Response> {
+async function panelFetch(
+  boot: PanelBoot,
+  notify: NotifyQueue,
+  req: Request,
+  url: URL,
+): Promise<Response> {
       const { state, ui } = boot;
       if (url.pathname.startsWith("/v1/")) {
         const dest = `${state.cfg.collectorUrl}${url.pathname}${url.search}`;
@@ -167,8 +218,10 @@ async function panelFetch(boot: PanelBoot, req: Request, url: URL): Promise<Resp
         });
       }
       if (req.method === "POST" && url.pathname === "/internal/notify") {
-        await refresh(state);
-        return new Response(null, { status: 204 });
+        // Acknowledge ingest immediately; the refresh runs in the background
+        // and coalesces the rest of the burst.
+        notify.kick(state);
+        return new Response(null, { status: 202 });
       }
       if (req.method === "GET" && url.pathname === "/api/repo") {
         return Response.json(panelRepoStatus(state.cfg.repoRoot, state.cfg.repoUrl, state.cfg.repoBranch));
@@ -180,10 +233,12 @@ async function panelFetch(boot: PanelBoot, req: Request, url: URL): Promise<Resp
         return pullPanelRepo(boot);
       }
       if (url.pathname === "/api/infer") {
-        const catalog = loadCatalog(state.cfg.repoRoot);
-        return Response.json({
-          events: await inferEvents(state.db.connection, catalog.events),
-          metrics: await inferMetrics(state.db.connection, catalog.metrics),
+        return withPanelLock(state.db, async () => {
+          const catalog = loadCatalog(state.cfg.repoRoot);
+          return Response.json({
+            events: await inferEvents(state.db.connection, catalog.events),
+            metrics: await inferMetrics(state.db.connection, catalog.metrics),
+          });
         });
       }
       if (req.method === "POST" && url.pathname === "/api/promote") {
@@ -224,10 +279,12 @@ async function panelFetch(boot: PanelBoot, req: Request, url: URL): Promise<Resp
         if (!shouldFetch(entry, state.cfg.maxBytes, state.cfg.maxRows)) {
           return Response.json({ error: "over gate", entry }, { status: 413 });
         }
-        const reader = await state.db.connection.runAndReadAll(
-          `SELECT * FROM "${state.panelCatalog}".cache.${name}`,
-        );
-        return Response.json(jsonSafe(reader.getRowObjectsJS()));
+        return withPanelLock(state.db, async () => {
+          const reader = await state.db.connection.runAndReadAll(
+            `SELECT * FROM "${state.panelCatalog}".cache.${name}`,
+          );
+          return Response.json(jsonSafe(reader.getRowObjectsJS()));
+        });
       }
       const uiRoot = resolvePanelUiRoot(state.cfg.cacheDir, panelUiDir);
       if (url.pathname.startsWith("/panel-ui/")) {
@@ -248,5 +305,3 @@ async function panelFetch(boot: PanelBoot, req: Request, url: URL): Promise<Resp
       if (asset) return asset;
       return new Response("not found", { status: 404 });
 }
-
-export { refresh };

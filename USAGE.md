@@ -100,6 +100,17 @@ init({
 
 Use the write key when connecting to a hosted collector.
 
+Every instrument is on by default. Turn one off with `instruments`, for example
+on a site whose links show people's names or posts (a `Click` carries up to 256
+characters of the clicked element's text):
+
+```typescript
+init({ writeKey: "write-key", host: "https://analytics.example", instruments: { clicks: false } });
+```
+
+The keys are `page`, `vitals`, `navigation`, `scroll`, `engagement`, `forms`,
+`errors` and `clicks`.
+
 Install from the GitLab npm registry (`slopkit/analytics`):
 
 ```
@@ -112,11 +123,19 @@ npm i @slopkit/analytics
 
 A 200 body is `{"success":true}`.
 
-After ingest, refresh caches. This returns HTTP 204 with an empty body. The collector also POSTs the writer instance and root URLs from `COLLECTOR_PANEL_NOTIFY_URLS` when a request resolves at least one row, including a deduplicated retry.
+After ingest, refresh caches. This returns HTTP 202 with an empty body and refreshes in the background; notifications that arrive while a refresh runs fold into the next pass. The collector also POSTs the writer instance and root URLs from `COLLECTOR_PANEL_NOTIFY_URLS` when a request resolves at least one row, including a deduplicated retry.
 
 ```bash
 curl -sS -X POST http://127.0.0.1:7411/internal/notify
 ```
+
+Gawk providers use `GET /ws/events` instead. It requires
+`Authorization: Bearer <COLLECTOR_QUACK_TOKENS value>` and emits
+`ChangeEvent {instance, tables, seq}` frames after a committed insert.
+`Last-Event-ID` replays the retained 1024 events; the per-instance sequence
+lives in `collector_change_seq` and survives a collector restart. Quack stays
+on `:9494` (`quackUri` in the gawk provider config); `/ws/events` is on the
+collector's HTTP port.
 
 ## Browse
 

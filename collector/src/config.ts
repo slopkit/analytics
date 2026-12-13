@@ -21,6 +21,9 @@ export type CollectorConfig = {
   servedQuackToken: string;
   quackUri: string;
   quackProxy: boolean;
+  trustProxy: boolean;
+  clientIpHeader: string;
+  countryHeader: string;
   upstreamUrl: string;
   upstreamWriteKey: string;
   optOut: boolean;
@@ -39,6 +42,7 @@ export function loadConfig(
     : DEFAULT_HISTOGRAM_BOUNDS;
   const opt = (env.COLLECTOR_OPT_OUT ?? "").toLowerCase();
   const proxy = (env.COLLECTOR_QUACK_PROXY ?? "").toLowerCase();
+  const trust = (env.COLLECTOR_TRUST_PROXY ?? "").toLowerCase();
 
   const defaultInstance = assertInstanceName(env.COLLECTOR_INSTANCE ?? "local");
   let writeKeys = parseInstanceMap(env.COLLECTOR_WRITE_KEYS);
@@ -71,6 +75,9 @@ export function loadConfig(
     servedQuackToken,
     quackUri: env.COLLECTOR_QUACK_URI ?? "quack:localhost",
     quackProxy: proxy === "1" || proxy === "true" || proxy === "yes",
+    trustProxy: trust === "1" || trust === "true" || trust === "yes",
+    clientIpHeader: (env.COLLECTOR_CLIENT_IP_HEADER ?? "x-forwarded-for").trim().toLowerCase(),
+    countryHeader: (env.COLLECTOR_COUNTRY_HEADER ?? "").trim().toLowerCase(),
     upstreamUrl: env.COLLECTOR_UPSTREAM_URL ?? "",
     upstreamWriteKey: env.COLLECTOR_UPSTREAM_WRITE_KEY ?? "",
     optOut: opt === "1" || opt === "true" || opt === "yes",

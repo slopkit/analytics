@@ -5,6 +5,9 @@
     env = {
       COLLECTOR_WRITE_KEYS = variables.COLLECTOR_WRITE_KEYS;
       COLLECTOR_QUACK_TOKENS = variables.COLLECTOR_QUACK_TOKENS;
+      # Switch for reading the visitor's address and country from the Cloudflare
+      # headers below. Set to 0 to store the socket address (the proxy's) again.
+      COLLECTOR_TRUST_PROXY = variables.COLLECTOR_TRUST_PROXY;
       COLLECTOR_INSTANCE = "slopkit";
     };
     components = {
@@ -22,6 +25,8 @@
           COLLECTOR_DUCKDB_PATH = "/data/collector.duckdb";
           COLLECTOR_QUACK_URI = "quack:0.0.0.0:9494";
           COLLECTOR_QUACK_PROXY = "0";
+          COLLECTOR_CLIENT_IP_HEADER = "cf-connecting-ip";
+          COLLECTOR_COUNTRY_HEADER = "cf-ipcountry";
           COLLECTOR_PANEL_NOTIFY_URLS = "slopkit:http://panel.rig-analytics.svc.cluster.local/internal/notify";
         };
       };
