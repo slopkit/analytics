@@ -122,12 +122,24 @@ curl -sS -X POST http://127.0.0.1:7411/internal/notify
 ```
 
 Gawk providers use `GET /ws/events` instead. It requires
-`Authorization: Bearer <COLLECTOR_QUACK_TOKENS value>` and emits
-`ChangeEvent {instance, tables, seq}` frames after a committed insert.
-`Last-Event-ID` replays the retained 1024 events; the per-instance sequence
-lives in `collector_change_seq` and survives a collector restart. Quack stays
-on `:9494` (`quackUri` in the gawk provider config); `/ws/events` is on the
-collector's HTTP port.
+`Authorization: Bearer <COLLECTOR_QUACK_TOKENS value>` (an unknown token gets
+401) and answers with `text/event-stream`. An ingest that inserts rows sends one
+`ChangeEvent {instance, tables, seq}` frame for the token's instance; a retried
+batch whose rows all dedupe inserts nothing and sends no frame. `tables` names
+every stored table that took rows in that ingest, so a `/v1/logs` request that
+carries function coverage lists both `otel_logs` and `function_coverage`;
+recopy each table in the list. A `root` token receives frames from every
+instance.
+
+`Last-Event-ID: <seq>` replays the events this collector process still retains
+above that sequence (the newest 1024). The sequence is per instance and the
+1024-event backlog is shared, so a `root` consumer that resumes with a sequence
+from one instance can skip another instance's lower numbers. Replay is reliable
+only on a single-instance token. The sequence lives in `collector_change_seq`,
+so it continues across a collector restart, but events older than a restart are
+not replayed. Keep-alive comments every 15s keep a quiet connection open. Quack
+stays on `:9494` (`quackUri` in the gawk provider config); `/ws/events` is on
+the collector's HTTP port.
 
 ## Browse
 
