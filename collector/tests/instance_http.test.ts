@@ -206,7 +206,8 @@ describe("ingest rate limit", () => {
         }
         expect(distinct).toEqual([200, 200, 200, 200]);
 
-        // The first entry is the client; a second address in the header is not.
+        // The last entry is the one the nearest proxy added; an earlier
+        // entry cannot choose a bucket. 10.1.0.1 already spent one token above.
         const same = [];
         for (let i = 0; i < 3; i += 1) {
           const res = await fetch(
@@ -215,7 +216,32 @@ describe("ingest rate limit", () => {
           );
           same.push(res.status);
         }
-        expect(same).toEqual([200, 200, 429]);
+        expect(same).toEqual([200, 429, 429]);
+      },
+    );
+  });
+
+  test("the source bucket reads the configured client IP header", async () => {
+    await startCollector(
+      {
+        COLLECTOR_RATE_LIMIT_PER_KEY: "0",
+        COLLECTOR_RATE_LIMIT_PER_SOURCE: "1",
+        COLLECTOR_TRUST_PROXY: "1",
+        COLLECTOR_CLIENT_IP_HEADER: "cf-connecting-ip",
+      },
+      async ({ url }) => {
+        const from = (ip: string) =>
+          fetch(
+            `${url}/v1/track`,
+            track(undefined, {
+              "cf-connecting-ip": ip,
+              "x-forwarded-for": "10.7.7.7",
+            }),
+          );
+        expect((await from("203.0.113.1")).status).toBe(200);
+        expect((await from("203.0.113.2")).status).toBe(200);
+        expect((await from("203.0.113.1")).status).toBe(200);
+        expect((await from("203.0.113.1")).status).toBe(429);
       },
     );
   });

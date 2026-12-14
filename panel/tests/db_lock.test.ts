@@ -1,5 +1,31 @@
 import { describe, expect, test } from "bun:test";
-import { isStaleDuckdbLock } from "../src/db";
+import { isStaleDuckdbLock, withPanelLock, type PanelDb } from "../src/db";
+
+describe("panel DuckDB statement lock", () => {
+  test("runs one statement at a time on the shared connection", async () => {
+    const db = {} as PanelDb;
+    let active = 0;
+    let peak = 0;
+    const task = async () => {
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      active -= 1;
+    };
+    await Promise.all([
+      withPanelLock(db, task),
+      withPanelLock(db, task),
+      withPanelLock(db, task),
+    ]);
+    expect(peak).toBe(1);
+  });
+
+  test("a failed statement does not block the next one", async () => {
+    const db = {} as PanelDb;
+    await expect(withPanelLock(db, async () => Promise.reject(new Error("boom")))).rejects.toThrow("boom");
+    expect(await withPanelLock(db, async () => "ok")).toBe("ok");
+  });
+});
 
 describe("stale panel DuckDB lock", () => {
   test("recognizes a leftover PID 0 lock from a previous pod", () => {

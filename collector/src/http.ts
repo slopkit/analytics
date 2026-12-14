@@ -1,15 +1,33 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
+import { Checkpointer, startCheckpointRetry } from "./checkpoint";
+import { ChangeLog, changeStreamResponse } from "./changes";
+import { clientInfo, stampContext, type ClientInfo } from "./client_info";
 import type { CollectorConfig } from "./config";
 import type { CollectorDb } from "./db";
 import { notifyInstancePanels } from "./notify";
 import { parseOtlpLogs, parseOtlpMetrics, parseOtlpTraces } from "./otel";
-import { insertEvents, insertLogs, insertMetrics, insertSpans } from "./persist";
+import {
+  coverageFromLogRecord,
+  parseNativeCoverage,
+  parseProfiles,
+  queryCoverage,
+} from "./coverage";
+import {
+  type CoverageRow,
+  insertCoverage,
+  insertEvents,
+  insertLogs,
+  insertMetrics,
+  insertProfiles,
+  insertSpans,
+} from "./persist";
 import { parseThinMetrics } from "./metrics_fill";
 import { resolveInstance } from "./instance";
-import { proxyQuack, shouldProxyQuack } from "./quack";
+import { proxyQuack, shouldProxyQuack, tokenFromQuackRequest } from "./quack";
 import { createRateLimiter } from "./ratelimit";
 import { ensureInstanceSchema } from "./schemas";
 import { readSdkJs } from "./sdk_js";
+import { parseOtlpProfiles } from "./otlp_profiles";
 import { parseEvent, validateBodySize } from "./validate";
 
 const TYPE_BY_PATH: Record<string, string> = {
@@ -29,7 +47,7 @@ const CORS_HEADERS = {
 };
 
 function isIngestCorsPath(pathname: string): boolean {
-  return pathname === "/health" || pathname.startsWith("/v1/");
+  return pathname === "/health" || pathname.startsWith("/v1/") || pathname === "/v1development/profiles";
 }
 
 function withCors(res: Response, pathname: string): Response {
@@ -43,30 +61,6 @@ function withCors(res: Response, pathname: string): Response {
     statusText: res.statusText,
     headers,
   });
-}
-
-/** Longest accepted forwarded address, so a header cannot bloat limiter keys. */
-const MAX_SOURCE_LENGTH = 128;
-
-type RequestIpServer = {
-  requestIP(req: Request): { address: string } | null;
-};
-
-/**
- * The client address used for the per-source bucket: the first
- * `x-forwarded-for` entry when the collector trusts its proxy, the socket
- * address otherwise. `null` when neither is available, which skips the bucket.
- */
-export function clientSource(
-  req: Request,
-  server: RequestIpServer,
-  trustProxy: boolean,
-): string | null {
-  if (trustProxy) {
-    const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-    if (forwarded) return forwarded.slice(0, MAX_SOURCE_LENGTH);
-  }
-  return server.requestIP(req)?.address ?? null;
 }
 
 function tooMany(retryAfterSec: number): Response {
@@ -84,6 +78,7 @@ export function startCollectorHttp(
     connection: DuckDBConnection,
     instance: string,
   ) => Promise<void> = ensureInstanceSchema,
+  changes: ChangeLog = new ChangeLog(db.connection),
 ): { url: string; stop(): Promise<void> } {
   const knownInstances = [
     ...new Set([
@@ -97,6 +92,14 @@ export function startCollectorHttp(
   const sourceLimiter = createRateLimiter({
     ratePerSec: cfg.rateLimitPerSource,
   });
+  const checkpointer = new Checkpointer(
+    db.connection,
+    cfg.duckdbPath === ":memory:" ? undefined : `${cfg.duckdbPath}.wal`,
+  );
+  const stopCheckpointRetry = startCheckpointRetry(
+    checkpointer,
+    cfg.duckdbPath === ":memory:" ? undefined : `${cfg.duckdbPath}.wal`,
+  );
   const confirmedSchemas = new Set<string>();
   const pendingSchemaEnsures = new Map<string, Promise<void>>();
   const ensureSchemaOnce = async (instance: string) => {
@@ -117,7 +120,10 @@ export function startCollectorHttp(
   const server = Bun.serve({
     hostname: cfg.httpHost,
     port: cfg.httpPort,
-    async fetch(req, server) {
+    // SSE clients can sit quiet between ingest batches; the stream sends a
+    // keep-alive every 15s, which is longer than Bun's 10s default.
+    idleTimeout: 255,
+    async fetch(req, srv) {
       const url = new URL(req.url);
       if (isIngestCorsPath(url.pathname) && req.method === "OPTIONS") {
         return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -133,6 +139,12 @@ export function startCollectorHttp(
           },
         });
       }
+      if (req.method === "GET" && url.pathname === "/ws/events") {
+        const token = tokenFromQuackRequest(req);
+        const instance = token ? cfg.instanceByQuackToken.get(token) : undefined;
+        if (!instance) return new Response("unauthorized", { status: 401 });
+        return changeStreamResponse(req, changes, instance);
+      }
       if (shouldProxyQuack(url.pathname, cfg.quackProxy)) {
         return proxyQuack(req, cfg.quackUri, {
           instance: cfg.defaultInstance,
@@ -142,12 +154,17 @@ export function startCollectorHttp(
         });
       }
       const respond = async (): Promise<Response> => {
-        if (req.method !== "POST") {
+        const isCoverageRead = req.method === "GET" && url.pathname === "/v1/coverage";
+        if (req.method !== "POST" && !isCoverageRead) {
           return new Response("not found", { status: 404 });
         }
-        const source = clientSource(req, server, cfg.trustProxy);
-        if (source !== null) {
-          const sourceLimit = sourceLimiter.take(`ip:${source}`);
+        const client = clientInfo(req.headers, srv.requestIP(req)?.address, {
+          trustProxy: cfg.trustProxy,
+          ipHeader: cfg.clientIpHeader,
+          countryHeader: cfg.countryHeader,
+        });
+        if (client.ip) {
+          const sourceLimit = sourceLimiter.take(`ip:${client.ip}`);
           if (!sourceLimit.ok) return tooMany(sourceLimit.retryAfterSec);
         }
         const resolved = resolveInstance(
@@ -160,6 +177,22 @@ export function startCollectorHttp(
         }
         const keyLimit = keyLimiter.take(resolved.instance);
         if (!keyLimit.ok) return tooMany(keyLimit.retryAfterSec);
+        if (isCoverageRead) {
+          const q = url.searchParams;
+          try {
+            const files = await queryCoverage(db.connection, resolved.instance, {
+              traceId: q.get("trace_id"),
+              requestKey: q.get("request_key"),
+              scenario: q.get("scenario"),
+              step: q.get("step"),
+              service: q.get("service"),
+              file: q.get("file"),
+            });
+            return Response.json({ files });
+          } catch {
+            return new Response("query failed", { status: 503 });
+          }
+        }
         const raw = await req.arrayBuffer();
         if (validateBodySize(raw.byteLength, url.pathname) === "too_large") {
           return new Response("too large", { status: 413 });
@@ -171,15 +204,16 @@ export function startCollectorHttp(
           return new Response("invalid json", { status: 400 });
         }
         const now = new Date();
-        let resolvedRows: number;
+        let ingest: IngestResult;
         try {
-          resolvedRows = await handleRoute(
+          ingest = await handleRoute(
             url.pathname,
             body,
             now,
             resolved.instance,
             cfg,
             db,
+            client,
           );
         } catch (err) {
           const msg = err instanceof Error ? err.message : "error";
@@ -190,8 +224,13 @@ export function startCollectorHttp(
         }
         try {
           await ensureSchemaOnce(resolved.instance);
-          if (resolvedRows > 0) {
-            await db.connection.run("CHECKPOINT");
+          if (ingest.accepted > 0) {
+            // Never fails the request: the rows are stored already, and a
+            // 5xx here made every SDK resend the batch.
+            await checkpointer.run();
+            if (ingest.inserted > 0) {
+              await changes.record(resolved.instance, ingest.tables ?? [ingest.table]);
+            }
             await notifyInstancePanels(
               cfg.panelNotifyUrls,
               resolved.instance,
@@ -209,10 +248,26 @@ export function startCollectorHttp(
   return {
     url: `http://${cfg.httpHost}:${server.port}`,
     async stop() {
+      stopCheckpointRetry();
       server.stop();
     },
   };
 }
+
+type IngestTable =
+  | "events"
+  | "metrics"
+  | "otel_spans"
+  | "otel_logs"
+  | "function_coverage"
+  | "profile_samples";
+type IngestResult = {
+  accepted: number;
+  inserted: number;
+  table: IngestTable;
+  /** Tables that changed when one request writes more than one. */
+  tables?: IngestTable[];
+};
 
 async function handleRoute(
   path: string,
@@ -221,12 +276,14 @@ async function handleRoute(
   instance: string,
   cfg: CollectorConfig,
   db: CollectorDb,
-): Promise<number> {
+  client: ClientInfo,
+): Promise<IngestResult> {
   if (path in TYPE_BY_PATH) {
     const parsed = parseEvent(body, now, TYPE_BY_PATH[path]);
     if (!parsed.ok) throw new Error(`400:${parsed.error}`);
-    await insertEvents(db, [{ ...parsed.row, instance }]);
-    return 1;
+    const row = { ...parsed.row, context: stampContext(parsed.row.context, client), instance };
+    const result = await insertEvents(db, [row]);
+    return { accepted: 1, inserted: result.inserted, table: "events" };
   }
   if (path === "/v1/batch") {
     const batch = (body as { batch?: unknown[] })?.batch;
@@ -235,34 +292,71 @@ async function handleRoute(
     for (const item of batch) {
       const parsed = parseEvent(item, now);
       if (!parsed.ok) throw new Error(`400:${parsed.error}`);
-      rows.push({ ...parsed.row, instance });
+      rows.push({ ...parsed.row, context: stampContext(parsed.row.context, client), instance });
     }
-    await insertEvents(db, rows);
-    return rows.length;
+    const result = await insertEvents(db, rows);
+    return { accepted: rows.length, inserted: result.inserted, table: "events" };
   }
   if (path === "/v1/metrics") {
     if (body && typeof body === "object" && "resourceMetrics" in body) {
       const parsed = parseOtlpMetrics(body, now, cfg.histogramBounds);
       if (!parsed.ok) throw new Error("400:invalid otlp metrics");
-      await insertMetrics(db, parsed.rows.map((row) => ({ ...row, instance })));
-      return parsed.rows.length;
+      const result = await insertMetrics(db, parsed.rows.map((row) => ({ ...row, instance })));
+      return { accepted: parsed.rows.length, inserted: result.inserted, table: "metrics" };
     }
     const parsed = parseThinMetrics(body, now, cfg.histogramBounds);
     if (!parsed.ok) throw new Error(`400:${parsed.error}`);
-    await insertMetrics(db, parsed.rows.map((row) => ({ ...row, instance })));
-    return parsed.rows.length;
+    const result = await insertMetrics(db, parsed.rows.map((row) => ({ ...row, instance })));
+    return { accepted: parsed.rows.length, inserted: result.inserted, table: "metrics" };
   }
   if (path === "/v1/traces") {
     const parsed = parseOtlpTraces(body, now);
     if (!parsed.ok) throw new Error("400:invalid otlp traces");
-    await insertSpans(db, parsed.rows.map((row) => ({ ...row, instance })));
-    return parsed.rows.length;
+    const result = await insertSpans(db, parsed.rows.map((row) => ({ ...row, instance })));
+    return { accepted: parsed.rows.length, inserted: result.inserted, table: "otel_spans" };
   }
   if (path === "/v1/logs") {
     const parsed = parseOtlpLogs(body, now);
     if (!parsed.ok) throw new Error("400:invalid otlp logs");
-    await insertLogs(db, parsed.rows.map((row) => ({ ...row, instance })));
-    return parsed.rows.length;
+    // Function Coverage rides in on log records (Stalker S2). Those go to
+    // function_coverage; every other record stays an otel_logs row.
+    const logRows: typeof parsed.rows = [];
+    const coverage: CoverageRow[] = [];
+    for (const row of parsed.rows) {
+      const cov = coverageFromLogRecord(row.payload as Record<string, unknown>, now);
+      if (cov === null) logRows.push(row);
+      else if ("ok" in cov) throw new Error(`400:${cov.error}`);
+      else coverage.push(...cov);
+    }
+    const logResult = await insertLogs(db, logRows.map((row) => ({ ...row, instance })));
+    const covResult = await insertCoverage(db, coverage.map((row) => ({ ...row, instance })));
+    const tables: IngestTable[] = [];
+    if (logResult.inserted > 0) tables.push("otel_logs");
+    if (covResult.inserted > 0) tables.push("function_coverage");
+    return {
+      accepted: logRows.length + coverage.length,
+      inserted: logResult.inserted + covResult.inserted,
+      table: "otel_logs",
+      tables,
+    };
+  }
+  if (path === "/v1/coverage") {
+    const parsed = parseNativeCoverage(body, now);
+    if (!parsed.ok) throw new Error(`400:${parsed.error}`);
+    const result = await insertCoverage(db, parsed.rows.map((row) => ({ ...row, instance })));
+    return { accepted: parsed.rows.length, inserted: result.inserted, table: "function_coverage" };
+  }
+  if (path === "/v1development/profiles" || path === "/v1/development/profiles") {
+    const parsed = parseOtlpProfiles(body, now);
+    if (!parsed.ok) throw new Error(`400:${parsed.error}`);
+    const result = await insertProfiles(db, parsed.rows.map((row) => ({ ...row, instance })));
+    return { accepted: parsed.rows.length, inserted: result.inserted, table: "profile_samples" };
+  }
+  if (path === "/v1/profiles") {
+    const parsed = parseProfiles(body, now);
+    if (!parsed.ok) throw new Error(`400:${parsed.error}`);
+    const result = await insertProfiles(db, parsed.rows.map((row) => ({ ...row, instance })));
+    return { accepted: parsed.rows.length, inserted: result.inserted, table: "profile_samples" };
   }
   throw new Error("400:unknown path");
 }

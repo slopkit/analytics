@@ -34,9 +34,11 @@ test("roast views filter; root views do not", async () => {
     );
     expect(views.getRowObjectsJS().map((r) => r.table_name)).toEqual([
       "events",
+      "function_coverage",
       "metrics",
       "otel_logs",
       "otel_spans",
+      "profile_samples",
     ]);
   });
 });

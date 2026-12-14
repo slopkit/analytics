@@ -61,3 +61,56 @@ CREATE TABLE IF NOT EXISTS relay_outbox (
   relay_state VARCHAR,
   received_at TIMESTAMP
 );
+
+-- Monotonic per-instance change sequence for the /ws/events stream. The
+-- sequence is persisted so a gawk provider can resume after a collector
+-- restart; the retained event backlog itself is in memory.
+CREATE TABLE IF NOT EXISTS collector_change_seq (
+  instance VARCHAR PRIMARY KEY,
+  seq UBIGINT NOT NULL
+);
+
+-- Function Coverage: one row per executed function (or per file when the
+-- sensor only knows files, granularity = 'script'). Fixed columns, not a
+-- VARIANT bag: Hunt queries these by Request Key, Scenario and Step.
+CREATE TABLE IF NOT EXISTS function_coverage (
+  message_id VARCHAR,
+  time TIMESTAMP,
+  received_at TIMESTAMP,
+  service VARCHAR,
+  trace_id VARCHAR,
+  request_key VARCHAR,
+  scenario VARCHAR,
+  step VARCHAR,
+  file VARCHAR,
+  function_name VARCHAR,
+  line INTEGER,
+  col INTEGER,
+  end_line INTEGER,
+  end_col INTEGER,
+  count BIGINT,
+  granularity VARCHAR,
+  exact BOOLEAN,
+  language VARCHAR,
+  instance VARCHAR
+);
+
+-- Sample-based profiles: one row per distinct stack in a profile.
+-- frames is a JSON array of strings, leaf first (the pprof order).
+CREATE TABLE IF NOT EXISTS profile_samples (
+  message_id VARCHAR,
+  profile_id VARCHAR,
+  time TIMESTAMP,
+  received_at TIMESTAMP,
+  service VARCHAR,
+  trace_id VARCHAR,
+  request_key VARCHAR,
+  scenario VARCHAR,
+  step VARCHAR,
+  sample_type VARCHAR,
+  unit VARCHAR,
+  period BIGINT,
+  frames VARIANT,
+  value BIGINT,
+  instance VARCHAR
+);

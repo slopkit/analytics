@@ -11,7 +11,15 @@ import { startVite } from "./vite";
 
 export function startPanel(env: Record<string, string | undefined> = process.env) {
   const cfg = loadPanelConfig(env);
-  const http = startPanelHttp(cfg, bootPanel(cfg));
+  const boot = bootPanel(cfg);
+  // A failed boot used to leave the process answering 500 forever, because
+  // the error is sticky for the lifetime of the process. Exit instead so the
+  // orchestrator starts a clean process.
+  boot.catch((err) => {
+    console.error("panel boot failed:", err instanceof Error ? err.stack ?? err.message : err);
+    process.exit(1);
+  });
+  const http = startPanelHttp(cfg, boot);
   console.log(`panel listening on ${http.url}`);
   return http;
 }
@@ -20,8 +28,10 @@ async function bootPanel(cfg: PanelConfig): Promise<{ state: PanelState; ui: { v
   if (cfg.repoUrl) {
     const ensured = await ensurePanelRepo(cfg.repoRoot, cfg.repoUrl, cfg.repoBranch);
     if (!ensured.ok) {
+      // A transient git or DNS failure must not take the panel down: keep
+      // serving the checkout already on disk and let the next deploy pull.
       const message = "conflicts" in ensured ? `rebase conflict: ${ensured.conflicts.join(", ")}` : ensured.message;
-      throw new Error(message);
+      console.error(`panel repo sync failed, using ${cfg.repoRoot}: ${message}`);
     }
   }
   mkdirSync(dirname(cfg.panelDuckdbPath), { recursive: true });

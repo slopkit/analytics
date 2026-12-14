@@ -1,58 +1,58 @@
-# Product analytics
+# Analytics
 
-Local collector (Segment-shaped HTTP + OTLP JSON into DuckDB) and a panel that reads it and serves generic dashboards.
+Analytics collects product events and metrics into a local DuckDB store and serves dashboards over them from a repo of pages and named SQL.
 
-## Run locally
+[![Analytics: events, commands and metrics in one place](https://rat.slopkit.dev/og-image.png)](https://rat.slopkit.dev/)
 
-Install the `rat` binary (`curl -fsSL https://rat.slopkit.dev/install.sh | bash`), then:
+It runs as two processes. `rat`, the collector, accepts Segment-shaped events over HTTP and OTLP JSON metrics, and is the only writer of the store. The panel reads the store and serves infer, the generic event and metric views, and your own pages.
 
-```bash
-rat init
-rat
+## Install
+
+The script installs `rat` to `~/.local/bin/rat` on Linux (x86_64, arm64) or macOS (arm64, x86_64):
+
+```console
+$ curl -fsSL https://rat.slopkit.dev/install.sh | bash
 ```
 
-```bash
-rat panel
+## Run it locally
+
+Create a pages repo, then start the collector and the panel in two terminals:
+
+```console
+$ rat init
+$ rat
+collector listening on http://127.0.0.1:7410
 ```
 
-`rat` is the collector. It fills the local store path, instance, and Quack token. Override them with env if you need to.
-
-Both instance variables default to `local`, so the two explicit assignments above may be omitted. A shared collector uses comma-separated maps:
-
-```bash
-export COLLECTOR_WRITE_KEYS=roast:sk_roast,hurl:sk_hurl,slopkit:sk_slopkit
-export COLLECTOR_QUACK_TOKENS=roast:tok_roast,hurl:tok_hurl,slopkit:tok_slopkit
-export COLLECTOR_PANEL_NOTIFY_URLS=roast:http://roast/internal/notify,hurl:http://hurl/internal/notify,slopkit:http://slopkit/internal/notify
+```console
+$ rat panel
+panel listening on http://127.0.0.1:7411
 ```
 
-Set each panel's `PANEL_INSTANCE` and `PANEL_QUACK_TOKEN` to its matching map entry. `COLLECTOR_INSTANCE` selects the default local instance and the token served by Quack.
+Send an event:
 
-If Quack attach fails, the panel ATTACHes `COLLECTOR_DUCKDB_PATH` read-only so a local demo still works.
-
-A product panel repo is only `pages/`, `queries/`, `catalog/`, and `components/`. Run `rat panel` from that tree, or set `PANEL_REPO_DIR`.
-
-Hosted, this repo publishes `registry.gitlab.techtailors.net/slopkit/analytics/panel` and deploys the collector on `/v1`. The product repo's `deploy.nix` sets `components.panel.image` to that image and `PANEL_REPO_URL` to itself. The panel clones that URL into `/data/panel` and builds the UI from it. The product repo has no Dockerfile.
-
-## Use it
-
-1. Open http://127.0.0.1:7411/ (infer explorer).
-2. Send an event:
-
-```bash
-curl -sS -X POST http://127.0.0.1:7410/v1/track \
-  -H 'content-type: application/json' \
-  -d '{"type":"track","event":"Signed Up","userId":"u1","properties":{"plan":"pro"}}'
+```console
+$ curl -sS -X POST http://127.0.0.1:7410/v1/track \
+    -H 'content-type: application/json' \
+    -d '{"type":"track","event":"Signed Up","userId":"u1","properties":{"plan":"pro"}}'
 ```
 
-3. Send a metric:
+Open `http://127.0.0.1:7411/infer`: the events table lists `Signed Up`.
 
-```bash
-curl -sS -X POST http://127.0.0.1:7410/v1/metrics \
-  -H 'content-type: application/json' \
-  -d '{"metrics":[{"name":"checkout.latency","value":184,"unit":"ms","attributes":{"step":"pay"}}]}'
-```
+The collector and panel are also published as container images; [Get started](https://rat.slopkit.dev/start/) shows the `docker run` lines.
 
-4. Refresh infer. Promote `Signed Up` if you want a catalog STRUCT file under `template/catalog/events/`.
-5. Open http://127.0.0.1:7411/events and http://127.0.0.1:7411/metrics.
+## Documentation
 
-`GET /cache/index.json` lists materialized query parquet. `GET /api/cache/<name>` returns rows if under the load gate (32 MiB / 500k rows).
+- [Get started](https://rat.slopkit.dev/start/): install, a first event, and the container images.
+- [How it works](https://rat.slopkit.dev/how/): instances, relay and pages repos.
+- [USAGE.md](USAGE.md): sending events and metrics, and the panel's cache API.
+- [docs/guide.md](docs/guide.md): shared collectors, instance maps and hosted panels.
+- [CONTEXT.md](CONTEXT.md): the vocabulary.
+
+## Status
+
+Pre-alpha.
+
+## License
+
+[EUPL-1.2](LICENSE)

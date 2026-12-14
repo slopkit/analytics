@@ -92,6 +92,17 @@ init({
 
 Use the write key when connecting to a hosted collector.
 
+Every instrument is on by default. Turn one off with `instruments`, for example
+on a site whose links show people's names or posts (a `Click` carries up to 256
+characters of the clicked element's text):
+
+```typescript
+init({ writeKey: "write-key", host: "https://analytics.example", instruments: { clicks: false } });
+```
+
+The keys are `page`, `vitals`, `navigation`, `scroll`, `engagement`, `forms`,
+`errors` and `clicks`.
+
 Install from the GitLab npm registry (`slopkit/analytics`):
 
 ```
@@ -112,19 +123,26 @@ The write key is public in browser SDKs, so ingest is rate-limited per key and p
 | --- | --- | --- |
 | `COLLECTOR_RATE_LIMIT_PER_KEY` | `100` | requests per second per write key, burst 200 |
 | `COLLECTOR_RATE_LIMIT_PER_SOURCE` | `50` | requests per second per client address, burst 100 |
-| `COLLECTOR_TRUST_PROXY` | off | take the client address from the first `x-forwarded-for` entry instead of the socket |
 
 `0` disables a limit. A request over a limit gets `429`, a plain-text body, and a `retry-after` header in seconds. The check runs before the collector reads the body, so a `429` writes nothing and never reaches a checkpoint.
 
-Leave `COLLECTOR_TRUST_PROXY` off unless the collector sits behind an ingress you control. Behind one, every request arrives from the ingress, so the per-source bucket only sees distinct clients through that header; trusting it without an ingress lets any client choose its own bucket. The hosted collector sets it in `deploy.nix`.
+The source bucket uses the same client address as visitor stamping: the socket address by default, and with `COLLECTOR_TRUST_PROXY` set the address in `COLLECTOR_CLIENT_IP_HEADER` (default `x-forwarded-for`, last entry when it is a list; the hosted collector sets `cf-connecting-ip`). Leave proxy trust off unless the collector sits behind an ingress you control; trusting the header without one lets any client choose its own bucket.
 
 The defaults are a starting point, not load-tested numbers. Raise them if real traffic is throttled.
 
-After ingest, refresh caches. This returns HTTP 204 with an empty body. The collector also POSTs the writer instance and root URLs from `COLLECTOR_PANEL_NOTIFY_URLS` when a request resolves at least one row, including a deduplicated retry.
+After ingest, refresh caches. This returns HTTP 202 with an empty body and refreshes in the background; notifications that arrive while a refresh runs fold into the next pass. The collector also POSTs the writer instance and root URLs from `COLLECTOR_PANEL_NOTIFY_URLS` when a request resolves at least one row, including a deduplicated retry.
 
 ```bash
 curl -sS -X POST http://127.0.0.1:7411/internal/notify
 ```
+
+Gawk providers use `GET /ws/events` instead. It requires
+`Authorization: Bearer <COLLECTOR_QUACK_TOKENS value>` and emits
+`ChangeEvent {instance, tables, seq}` frames after a committed insert.
+`Last-Event-ID` replays the retained 1024 events; the per-instance sequence
+lives in `collector_change_seq` and survives a collector restart. Quack stays
+on `:9494` (`quackUri` in the gawk provider config); `/ws/events` is on the
+collector's HTTP port.
 
 ## Browse
 

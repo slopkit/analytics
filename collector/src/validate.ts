@@ -22,11 +22,14 @@ export type EventRow = {
   context: unknown;
 };
 
+/** Profiles carry a whole dictionary of stacks per request, so they get a larger limit. */
+const PROFILE_ROUTES = new Set(["/v1/profiles", "/v1development/profiles", "/v1/development/profiles"]);
+
 export function validateBodySize(
   bytes: number,
   route: string,
 ): "ok" | "too_large" {
-  const limit = route === "/v1/batch" ? 4_194_304 : 32_768;
+  const limit = route === "/v1/batch" ? 4_194_304 : PROFILE_ROUTES.has(route) ? 16_777_216 : 32_768;
   return bytes > limit ? "too_large" : "ok";
 }
 

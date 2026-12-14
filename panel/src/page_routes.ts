@@ -1,6 +1,6 @@
 import { compile } from "@mdx-js/mdx";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { parseFrontmatter } from "./frontmatter.ts";
 import { mdxCompileOptions } from "./mdx_options.ts";
 import { buildPageManifest } from "./page_scan.ts";
@@ -14,7 +14,20 @@ export function pageRoutes(repo: string, systemDir: string) {
   return {
     name: "panel-pages",
     enforce: "pre" as const,
-    resolveId(id: string) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    resolveId(this: any, id: string, importer?: string) {
+      // A report page imports its repo's components relative to the file it
+      // came from (`../components/Visits`). The page is a virtual module, so
+      // resolve against the real location and never leave the repo.
+      if (importer && (id.startsWith("./") || id.startsWith("../"))) {
+        const file = virtualPageFile(importer);
+        if (file?.startsWith("report/")) {
+          const abs = resolve(repo, "pages", dirname(file.slice("report/".length)), id);
+          const rel = relative(resolve(repo), abs);
+          if (rel.startsWith("..") || rel === "") return;
+          return this.resolve(abs, undefined, { skipSelf: true });
+        }
+      }
       if (id === "virtual:pages") return id;
       if (id.startsWith("virtual:page/") && id.endsWith(".mdx.js")) return id;
       if (id.startsWith("virtual:page/") && id.endsWith(".mdx")) return `${id}.js`;
