@@ -1,8 +1,15 @@
 import {
   assertInstanceName,
+  digestWriteKeys,
   invertMap,
   parseInstanceMap,
+  type WriteKeyDigest,
 } from "./instance";
+
+/** Per write key: 100 requests per second, burst 200. */
+export const DEFAULT_RATE_LIMIT_PER_KEY = 100;
+/** Per client source: 50 requests per second, burst 100. */
+export const DEFAULT_RATE_LIMIT_PER_SOURCE = 50;
 
 export const DEFAULT_HISTOGRAM_BOUNDS = [
   5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000,
@@ -13,8 +20,7 @@ export type CollectorConfig = {
   httpHost: string;
   httpPort: number;
   defaultInstance: string;
-  writeKeys: Map<string, string>;
-  instanceByKey: Map<string, string>;
+  writeKeyDigests: WriteKeyDigest[];
   quackTokens: Map<string, string>;
   instanceByQuackToken: Map<string, string>;
   panelNotifyUrls: Map<string, string>;
@@ -31,7 +37,22 @@ export type CollectorConfig = {
   histogramBounds: number[];
   panelNotifyUrl: string;
   flushIntervalMs: number;
+  rateLimitPerKey: number;
+  rateLimitPerSource: number;
 };
+
+function parseRateLimit(
+  raw: string | undefined,
+  fallback: number,
+  name: string,
+): number {
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0) {
+    throw new Error(`${name} must be a number >= 0`);
+  }
+  return value;
+}
 
 export function loadConfig(
   env: Record<string, string | undefined>,
@@ -62,13 +83,14 @@ export function loadConfig(
     panelNotifyUrls.set(defaultInstance, env.COLLECTOR_PANEL_NOTIFY_URL);
   }
 
+  const writeKeyDigests = digestWriteKeys(writeKeys);
+
   return {
     duckdbPath: env.COLLECTOR_DUCKDB_PATH ?? "collector.duckdb",
     httpHost: env.COLLECTOR_HTTP_HOST ?? "127.0.0.1",
     httpPort: Number(env.COLLECTOR_HTTP_PORT ?? 7410),
     defaultInstance,
-    writeKeys,
-    instanceByKey: invertMap(writeKeys),
+    writeKeyDigests,
     quackTokens,
     instanceByQuackToken: invertMap(quackTokens),
     panelNotifyUrls,
@@ -86,5 +108,15 @@ export function loadConfig(
       histogramBounds.length > 0 ? histogramBounds : DEFAULT_HISTOGRAM_BOUNDS,
     panelNotifyUrl: env.COLLECTOR_PANEL_NOTIFY_URL ?? "",
     flushIntervalMs: Number(env.COLLECTOR_FLUSH_INTERVAL_MS ?? 1000),
+    rateLimitPerKey: parseRateLimit(
+      env.COLLECTOR_RATE_LIMIT_PER_KEY,
+      DEFAULT_RATE_LIMIT_PER_KEY,
+      "COLLECTOR_RATE_LIMIT_PER_KEY",
+    ),
+    rateLimitPerSource: parseRateLimit(
+      env.COLLECTOR_RATE_LIMIT_PER_SOURCE,
+      DEFAULT_RATE_LIMIT_PER_SOURCE,
+      "COLLECTOR_RATE_LIMIT_PER_SOURCE",
+    ),
   };
 }

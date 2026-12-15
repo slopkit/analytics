@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Added `context.browser` to web SDK events: the browser's own Client Hints brands (so Edge, Opera, Brave and Samsung Internet are not reported as Chrome), `mobile` and `platform`, plus `brave`, `touch` points (an iPad that sends a Mac user agent has touch), `webdriver` for automation, `standalone` for installed apps, and `dark` for the colour scheme. The user agent string is still sent and still parsed by the panel, so the SDK carries no parser. The change adds about 300 bytes gzipped (5.2 KB to 5.5 KB).
 - Added `context.ip` and `context.country` to every stored event. The collector sets them from what it saw and replaces any value the client sent. By default it stores the socket address and no country. `COLLECTOR_TRUST_PROXY=1` reads the address from `COLLECTOR_CLIENT_IP_HEADER` (default `X-Forwarded-For`, last entry) and the country from `COLLECTOR_COUNTRY_HEADER` (default none). Name only headers that a proxy you control sets, because any caller can send them otherwise. The hosted collector uses `CF-Connecting-IP` and `CF-IPCountry`, and `COLLECTOR_TRUST_PROXY` comes from a CI/CD variable of the same name.
 - Added relative imports in report pages: a page in `pages/` can import from its panel repo, for example `import { Visits } from "../components/Visits"`. Imports that leave the repo are not resolved.
+- Added ingest rate limits per write key and per client source. A request over a limit gets `429` with `retry-after` in plain text before the collector reads the body, so it writes nothing and never reaches a checkpoint. `COLLECTOR_RATE_LIMIT_PER_KEY` defaults to 100 requests per second and `COLLECTOR_RATE_LIMIT_PER_SOURCE` to 50, each with a burst of twice the rate; `0` disables a limit. The source bucket uses the same client address as visitor stamping, so behind an ingress it follows `COLLECTOR_TRUST_PROXY` and `COLLECTOR_CLIENT_IP_HEADER`.
 
 ### Changed
 
@@ -16,6 +17,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Fixed the collector comparing the presented write key with a plain map lookup that stopped at the first differing byte. Keys are now compared as SHA-256 digests with `timingSafeEqual` over every configured key, and an oversized or malformed `authorization` header is a 401.
 - Fixed the Rust SDK stamping events and metrics that had no `timestamp` or `time` with a date in year 57, so they fell outside every time-bounded panel query. Rows already stored that way keep the wrong date.
 - Fixed a refused collector `CHECKPOINT` turning a stored ingest into a 503 that every SDK resent, which let the WAL grow without bound. Checkpoints now log the failure instead of failing the request, retry on a timer between ingests, and a starting server answers `/health` while a large WAL replays so the liveness probe does not kill the pod.
 - Fixed the panel dropping a refresh notification that arrived as the previous refresh was finishing, which left caches stale until the next ingest batch.
