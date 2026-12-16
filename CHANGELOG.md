@@ -23,5 +23,6 @@ All notable changes to this project are documented here. The format follows [Kee
 - Fixed the panel dropping a refresh notification that arrived as the previous refresh was finishing, which left caches stale until the next ingest batch.
 - Fixed the panel dropping its collector attach during a cache refresh, which stopped `/api/infer` and `/api/cache/*` from answering until the panel restarted.
 - Fixed `/api/infer` reading one row per event into memory on every page load; it now returns counts aggregated in DuckDB.
+- Fixed a panel that was down or stuck failing every ingest. The collector awaited `POST /internal/notify` on each panel in `COLLECTOR_PANEL_NOTIFY_URLS` with no timeout, so a refused notify answered the stored batch with a 503 that every SDK resent, and a hung panel held each ingest request open. The notify now runs after the response, gives up after 2 seconds, and logs a failing panel once and again when it recovers.
 
 [Unreleased]: https://gitlab.techtailors.net/slopkit/analytics/-/commits/main
