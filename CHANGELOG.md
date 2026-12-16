@@ -17,6 +17,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Fixed the collector logging `checkpoint failed` whenever a Quack session held a write transaction for a moment, which happened many times an hour and hid the one refusal that matters. A refused checkpoint is now retried every 5 seconds, not only after the next ingest, and is logged only once it has failed for 60 seconds or the WAL reaches 64 MiB. That warning lists the Quack sessions and their running queries, so it names what holds the checkpoint.
 - Fixed the collector comparing the presented write key with a plain map lookup that stopped at the first differing byte. Keys are now compared as SHA-256 digests with `timingSafeEqual` over every configured key, and an oversized or malformed `authorization` header is a 401.
 - Fixed the Rust SDK stamping events and metrics that had no `timestamp` or `time` with a date in year 57, so they fell outside every time-bounded panel query. Rows already stored that way keep the wrong date.
 - Fixed a refused collector `CHECKPOINT` turning a stored ingest into a 503 that every SDK resent, which let the WAL grow without bound. Checkpoints now log the failure instead of failing the request, retry on a timer between ingests, and a starting server answers `/health` while a large WAL replays so the liveness probe does not kill the pod.
