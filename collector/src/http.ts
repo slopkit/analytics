@@ -231,7 +231,9 @@ export function startCollectorHttp(
             if (ingest.inserted > 0) {
               await changes.record(resolved.instance, ingest.tables ?? [ingest.table]);
             }
-            await notifyInstancePanels(
+            // Not awaited: a panel that is down or busy must not hold or fail
+            // the ingest. The notify only speeds up the panel's refresh.
+            void notifyInstancePanels(
               cfg.panelNotifyUrls,
               resolved.instance,
               fetchImpl,
