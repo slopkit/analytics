@@ -24,6 +24,14 @@ A second git repo of pages uses the same process. Set `PANEL_REPO_DIR` to that w
 
 Collector ingest has no `GET /` (that URL is 404). The collector only accepts POST. If Quack attach fails, the panel ATTACHes `COLLECTOR_DUCKDB_PATH` read-only.
 
+## Boot and restart
+
+A failure during boot logs `panel boot failed: <error>` and exits with status 1. Under a supervisor that restarts exited processes (Kubernetes, systemd, a shell loop), the panel comes back on its own. Run `rat panel` directly and the exit ends `rat` too, so the panel stays down until you start it again. Failures before the boot starts exit with a plain stack trace and no prefix: an invalid or reserved `PANEL_INSTANCE`, or a port already in use. Requests that arrive while the boot is still running get a 503 with the body `starting`; `GET /health` answers 200 throughout.
+
+A transient git or DNS failure in the panel repo sync does not stop the boot. The panel logs `panel repo sync failed, using <panel repo path>: <error>` and serves the pages, queries, and catalog already on disk until the next pull. The path is `PANEL_REPO_DIR`, or the working directory when the variable is unset. A first boot that cannot clone the repo has no checkout to fall back on: the boot carries on with an empty tree, so the panel serves the system pages and no product pages until a clone succeeds.
+
+A rebase conflict against the panel repo is not transient. The boot logs `panel repo sync failed, using <panel repo path>: rebase conflict: <files>` and continues over a worktree parked mid-rebase. A conflicted page fails the MDX build and a conflicted catalog file fails `refresh`, so those boots die with `panel boot failed:` and status 1; a conflicted query only leaves that cache entry in error. In every case the worktree stays mid-rebase and later boots hit the same rebase, so fix it in the panel repo path (`git rebase --abort`, or resolve and `git rebase --continue`) before the next deploy.
+
 ## Send data
 
 Events use Segment-shaped JSON. `userId` or `anonymousId` is required. Track needs `event`.

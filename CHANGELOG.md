@@ -25,5 +25,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - Fixed the panel dropping its collector attach during a cache refresh, which stopped `/api/infer` and `/api/cache/*` from answering until the panel restarted.
 - Fixed `/api/infer` reading one row per event into memory on every page load; it now returns counts aggregated in DuckDB.
 - Fixed a panel that was down or stuck failing every ingest. The collector awaited `POST /internal/notify` on each panel in `COLLECTOR_PANEL_NOTIFY_URLS` with no timeout, so a refused notify answered the stored batch with a 503 that every SDK resent, and a hung panel held each ingest request open. The notify now runs after the response, gives up after 2 seconds, and logs a failing panel once and again when it recovers.
+- Fixed the panel crashing on every boot once an instance had more than 30,000 events. The collector and the panel no longer let DuckDB shred VARIANT row groups.
+- Fixed the panel staying up after a failed boot and answering HTTP 500 with the same error. It now logs `panel boot failed:` and exits with status 1.
+- Fixed a transient panel repo sync failure taking the panel down. The panel logs `panel repo sync failed` and serves the checkout already on disk until the next pull.
 
 [Unreleased]: https://gitlab.techtailors.net/slopkit/analytics/-/commits/main
