@@ -21,3 +21,35 @@ test("notifies the writer instance and root only", async () => {
     "http://root/internal/notify",
   ]);
 });
+
+test("a refused panel notify does not reject", async () => {
+  const fetchImpl = (async () => {
+    throw new TypeError("connection refused");
+  }) as unknown as typeof fetch;
+  await notifyInstancePanels(
+    new Map([["roast", "http://roast/internal/notify"]]),
+    "roast",
+    fetchImpl,
+    { log: () => {} },
+  );
+});
+
+test("a panel that never answers is abandoned after the timeout", async () => {
+  let aborted = false;
+  const fetchImpl = ((_url: string | URL, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => {
+        aborted = true;
+        reject(init.signal?.reason);
+      });
+    })) as unknown as typeof fetch;
+  const started = Date.now();
+  await notifyInstancePanels(
+    new Map([["roast", "http://roast/internal/notify"]]),
+    "roast",
+    fetchImpl,
+    { timeoutMs: 50, log: () => {} },
+  );
+  expect(aborted).toBe(true);
+  expect(Date.now() - started).toBeLessThan(1000);
+});

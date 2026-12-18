@@ -40,10 +40,10 @@ export async function startCollector(env: Record<string, string | undefined> = p
     starting.stop();
   }
   console.log(`collector: database open in ${Date.now() - opened} ms`);
-  for (const name of cfg.writeKeys.keys()) {
-    await ensureInstanceSchema(db.connection, name);
+  for (const { instance } of cfg.writeKeyDigests) {
+    await ensureInstanceSchema(db.connection, instance);
   }
-  if (cfg.writeKeys.size === 0) {
+  if (cfg.writeKeyDigests.length === 0) {
     await ensureInstanceSchema(db.connection, cfg.defaultInstance);
   }
   await applyOptOut(db.connection, cfg.optOut);

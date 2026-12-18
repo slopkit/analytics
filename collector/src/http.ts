@@ -1,5 +1,5 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { Checkpointer, startCheckpointRetry } from "./checkpoint";
+import { Checkpointer, describeQuackQueries, startCheckpointRetry } from "./checkpoint";
 import { ChangeLog, changeStreamResponse } from "./changes";
 import { clientInfo, stampContext, type ClientInfo } from "./client_info";
 import type { CollectorConfig } from "./config";
@@ -24,6 +24,7 @@ import {
 import { parseThinMetrics } from "./metrics_fill";
 import { resolveInstance } from "./instance";
 import { proxyQuack, shouldProxyQuack, tokenFromQuackRequest } from "./quack";
+import { createRateLimiter } from "./ratelimit";
 import { ensureInstanceSchema } from "./schemas";
 import { readSdkJs } from "./sdk_js";
 import { parseOtlpProfiles } from "./otlp_profiles";
@@ -42,6 +43,7 @@ const CORS_HEADERS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",
   "access-control-allow-headers": "authorization, content-type",
+  "access-control-expose-headers": "retry-after",
 };
 
 function isIngestCorsPath(pathname: string): boolean {
@@ -61,6 +63,13 @@ function withCors(res: Response, pathname: string): Response {
   });
 }
 
+function tooMany(retryAfterSec: number): Response {
+  return new Response("too many requests", {
+    status: 429,
+    headers: { "retry-after": String(retryAfterSec) },
+  });
+}
+
 export function startCollectorHttp(
   cfg: CollectorConfig,
   db: CollectorDb,
@@ -74,14 +83,19 @@ export function startCollectorHttp(
   const knownInstances = [
     ...new Set([
       cfg.defaultInstance,
-      ...cfg.writeKeys.keys(),
+      ...cfg.writeKeyDigests.map((entry) => entry.instance),
       ...cfg.quackTokens.keys(),
       ...cfg.panelNotifyUrls.keys(),
     ]),
   ];
+  const keyLimiter = createRateLimiter({ ratePerSec: cfg.rateLimitPerKey });
+  const sourceLimiter = createRateLimiter({
+    ratePerSec: cfg.rateLimitPerSource,
+  });
   const checkpointer = new Checkpointer(
     db.connection,
     cfg.duckdbPath === ":memory:" ? undefined : `${cfg.duckdbPath}.wal`,
+    { describeBlockers: () => describeQuackQueries(db.connection) },
   );
   const stopCheckpointRetry = startCheckpointRetry(
     checkpointer,
@@ -145,14 +159,25 @@ export function startCollectorHttp(
         if (req.method !== "POST" && !isCoverageRead) {
           return new Response("not found", { status: 404 });
         }
+        const client = clientInfo(req.headers, srv.requestIP(req)?.address, {
+          trustProxy: cfg.trustProxy,
+          ipHeader: cfg.clientIpHeader,
+          countryHeader: cfg.countryHeader,
+        });
+        if (client.ip) {
+          const sourceLimit = sourceLimiter.take(`ip:${client.ip}`);
+          if (!sourceLimit.ok) return tooMany(sourceLimit.retryAfterSec);
+        }
         const resolved = resolveInstance(
           req.headers.get("authorization"),
-          cfg.instanceByKey,
+          cfg.writeKeyDigests,
           cfg.defaultInstance,
         );
         if (!resolved.ok) {
           return new Response("unauthorized", { status: 401 });
         }
+        const keyLimit = keyLimiter.take(resolved.instance);
+        if (!keyLimit.ok) return tooMany(keyLimit.retryAfterSec);
         if (isCoverageRead) {
           const q = url.searchParams;
           try {
@@ -189,11 +214,7 @@ export function startCollectorHttp(
             resolved.instance,
             cfg,
             db,
-            clientInfo(req.headers, srv.requestIP(req)?.address, {
-              trustProxy: cfg.trustProxy,
-              ipHeader: cfg.clientIpHeader,
-              countryHeader: cfg.countryHeader,
-            }),
+            client,
           );
         } catch (err) {
           const msg = err instanceof Error ? err.message : "error";
@@ -211,7 +232,9 @@ export function startCollectorHttp(
             if (ingest.inserted > 0) {
               await changes.record(resolved.instance, ingest.tables ?? [ingest.table]);
             }
-            await notifyInstancePanels(
+            // Not awaited: a panel that is down or busy must not hold or fail
+            // the ingest. The notify only speeds up the panel's refresh.
+            void notifyInstancePanels(
               cfg.panelNotifyUrls,
               resolved.instance,
               fetchImpl,

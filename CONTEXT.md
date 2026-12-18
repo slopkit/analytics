@@ -28,6 +28,10 @@ _Avoid_: admin, global (unless you mean our hosted collector), superuser
 The Segment-style `Authorization: Basic` secret on `/v1`. The collector maps each key to one instance and stamps that column. It is not the Quack token.
 _Avoid_: namespace, API key (unless you mean this header), Quack token
 
+**Ingest rate limit**:
+A token bucket per write key and per client source, checked before the collector reads a request body. Over the limit is `429` with `retry-after`; a rate of `0` disables it. Each collector process limits on its own.
+_Avoid_: quota, WAF, billing limit
+
 **SDK**:
 The `@slopkit/analytics` library. Apps call `createAnalytics` and POST events and metrics to a collector over HTTP. It is not the panel and it does not speak Quack.
 _Avoid_: embeddable client, Quack client, DuckDB writer, web analytics
@@ -59,6 +63,10 @@ _Avoid_: trace, metric, flame graph
 **Relay**:
 Forwarding `relay_outbox` rows (path + body) to an upstream collector, unless opt-out is on. DuckDB insert triggers create those rows. The loop does not know which domain table produced a row.
 _Avoid_: replication, sync, Quack attach, per-event filter
+
+**Change stream**:
+The collector's `GET /ws/events` server-sent events stream. An ingest that inserts rows sends `ChangeEvent {instance, tables, seq}` frames to the subscribers holding that instance's Quack token, and a `root` token sees every instance. A consumer resumes with `Last-Event-ID`; the sequence is stored in `collector_change_seq` while the replay backlog is in memory.
+_Avoid_: WebSocket, webhook, callback, notify URL (that is the panel refresh POST)
 
 **Opt-out**:
 One local switch that stops all relay. The collector still writes the local DuckDB.

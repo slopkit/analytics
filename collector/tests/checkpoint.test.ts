@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   Checkpointer,
   checkpointRetryNeeded,
+  describeQuackQueries,
   startCheckpointRetry,
 } from "../src/checkpoint";
 import { startCollector, withTempDb } from "./helpers";
@@ -36,23 +37,63 @@ async function holdWriteTransaction(db: { instance: { connect(): Promise<any> } 
 }
 
 describe("Checkpointer", () => {
-  test("logs the first failure, then each time the WAL doubles, then recovery", async () => {
+  test("a brief refusal is retried without a log line", async () => {
+    const logs: string[] = [];
+    const fake = refusing();
+    let t = 0;
+    const c = new Checkpointer(fake.connection, undefined, {
+      warnAfterMs: 60_000,
+      log: (m) => logs.push(m),
+      now: () => t,
+    });
+    expect(await c.run()).toBe("failed");
+    expect(c.failing).toBe(true);
+    t = 5_000;
+    expect(await c.run()).toBe("failed");
+    fake.allow();
+    expect(await c.run()).toBe("ok");
+    expect(c.failing).toBe(false);
+    expect(logs).toEqual([]);
+  });
+
+  test("a lasting refusal warns once with the Quack queries, then recovery", async () => {
+    const logs: string[] = [];
+    const fake = refusing();
+    let t = 0;
+    const c = new Checkpointer(fake.connection, undefined, {
+      warnAfterMs: 60_000,
+      log: (m) => logs.push(m),
+      now: () => t,
+      describeBlockers: async () => "[c1 active since 08:00] SELECT 1",
+    });
+    expect(await c.run()).toBe("failed");
+    t = 61_000;
+    expect(await c.run()).toBe("failed");
+    t = 90_000;
+    expect(await c.run()).toBe("failed");
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toContain("checkpoint failing for 61 s");
+    expect(logs[0]).toContain("other write transactions active");
+    expect(logs[0]).toContain("quack queries running: [c1 active since 08:00] SELECT 1");
+    fake.allow();
+    expect(await c.run()).toBe("ok");
+    expect(logs[1]).toBe("checkpoint: succeeding again after 90 s");
+  });
+
+  test("a large WAL warns at once, then each time it doubles", async () => {
     const logs: string[] = [];
     const fake = refusing();
     // This test file stands in for a WAL of a known size.
     const size = (await Bun.file(import.meta.path).arrayBuffer()).byteLength;
-    const c = new Checkpointer(fake.connection, import.meta.path, Math.floor(size / 4), (m) =>
-      logs.push(m),
-    );
-    expect(await c.run()).toBe("failed"); // first failure
-    expect(await c.run()).toBe("failed"); // wal >= limit: still failing
+    const c = new Checkpointer(fake.connection, import.meta.path, {
+      warnAtBytes: Math.floor(size / 4),
+      log: (m) => logs.push(m),
+    });
+    expect(await c.run()).toBe("failed");
     expect(await c.run()).toBe("failed"); // limit doubled past the size: quiet
-    expect(logs).toHaveLength(2);
-    expect(logs[0]).toContain("checkpoint failed");
-    expect(logs[1]).toContain("still failing");
-    fake.allow();
-    expect(await c.run()).toBe("ok");
-    expect(logs[2]).toBe("checkpoint: succeeding again");
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toContain(`checkpoint failing for 0 s (wal ${size} bytes)`);
+    expect(logs[0]).toContain("quack queries running: unknown");
   });
 
   test("an open write transaction elsewhere refuses CHECKPOINT", async () => {
@@ -60,13 +101,39 @@ describe("Checkpointer", () => {
       const other = await holdWriteTransaction(db);
       await db.connection.run("CREATE TABLE mine AS SELECT 1 AS x");
       const logs: string[] = [];
-      const c = new Checkpointer(db.connection, undefined, 1, (m) => logs.push(m));
+      const c = new Checkpointer(db.connection, undefined, {
+        warnAfterMs: 0,
+        log: (m) => logs.push(m),
+        describeBlockers: () => describeQuackQueries(db.connection),
+      });
       expect(await c.run()).toBe("failed");
       expect(logs[0]).toContain("other write transactions");
+      // The blocker here is a plain connection, not a Quack session.
+      expect(logs[0]).toMatch(/quack queries running: (none|unknown \()/);
       await other.run("COMMIT");
       expect(await c.run()).toBe("ok");
       other.closeSync();
     });
+  });
+});
+
+describe("describeQuackQueries", () => {
+  const fake = (rows: object[]) =>
+    ({ runAndReadAll: async () => ({ getRowObjectsJS: () => rows }) }) as never;
+
+  test("lists each session's state, start and query", async () => {
+    expect(
+      await describeQuackQueries(
+        fake([
+          { connection_id: "A1", state: "active", started: "2026-12-16 08:00:00", query: "SELECT 1" },
+          { connection_id: "B2", state: "idle", started: null, query: null },
+        ]),
+      ),
+    ).toBe("[A1 active since 2026-12-16 08:00:00] SELECT 1 | [B2 idle since null] ");
+  });
+
+  test("says none when no session is open", async () => {
+    expect(await describeQuackQueries(fake([]))).toBe("none");
   });
 });
 
@@ -107,11 +174,12 @@ describe("checkpoint retry between ingests", () => {
     const wal = join(dir, "collector.duckdb.wal");
     let runs = 0;
     const fake = {
+      failing: false,
       async run() {
         runs++;
         return "ok" as const;
       },
-    } as unknown as Checkpointer;
+    };
     try {
       await writeFile(wal, "1234567890");
       const stop = startCheckpointRetry(fake, wal, 10, 5);
@@ -122,6 +190,33 @@ describe("checkpoint retry between ingests", () => {
       const stopped = runs;
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(runs).toBe(stopped);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("retries a small WAL only while the last checkpoint was refused", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pa-checkpoint-retry-"));
+    const wal = join(dir, "collector.duckdb.wal");
+    let runs = 0;
+    const fake = {
+      failing: true,
+      async run() {
+        runs++;
+        return "failed" as const;
+      },
+    };
+    try {
+      await writeFile(wal, "12");
+      const stop = startCheckpointRetry(fake, wal, 10, 1_000);
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(runs).toBeGreaterThan(1);
+      fake.failing = false;
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      const settled = runs;
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(runs).toBe(settled);
+      stop();
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

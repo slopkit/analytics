@@ -3,6 +3,7 @@ include:
     inputs:
       deploy_nix: deploy.nix
       push_root_domain: slopkit.dev
+      environment_url: https://analytics.slopkit.dev
   - project: "slopkit/agency"
     ref: "main"
     file: "/templates/gitlab-ci/agentic.yml"
@@ -10,6 +11,21 @@ include:
       node_image: "node:26"
       agency_ref: "main"
       agency_project: "slopkit/agency"
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    # A branch with an open merge request already gets the MR pipeline.
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"
+      when: never
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG
+
+default:
+  interruptible: true
+  retry:
+    max: 2
+    when: [runner_system_failure, scheduler_failure]
 
 stages:
   - sync
@@ -19,32 +35,9 @@ stages:
 .publish_collector_bun:
   tags:
     - nix
+  interruptible: false
   before_script:
-    - |
-      set -euo pipefail
-      if ! command -v nix >/dev/null 2>&1; then
-        echo "ERROR: nix is required to prepare bun on this runner"
-        exit 1
-      fi
-      unzip_bin="$(nix-build --no-out-link -E 'with import <nixpkgs> {}; unzip')"
-      patchelf_bin="$(nix-build --no-out-link -E 'with import <nixpkgs> {}; patchelf')"
-      tar_bin="$(nix-build --no-out-link -E 'with import <nixpkgs> {}; gnutar')"
-      gzip_bin="$(nix-build --no-out-link -E 'with import <nixpkgs> {}; gzip')"
-      gcc_lib="$(nix-build --no-out-link -E 'with import <nixpkgs> {}; stdenv.cc.cc.lib')/lib"
-      export PATH="$unzip_bin/bin:$patchelf_bin/bin:$tar_bin/bin:$gzip_bin/bin:$PATH"
-      export BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
-      export PATH="$BUN_INSTALL/bin:$PATH"
-      if bun --version 2>/dev/null | grep -qx '1.4.0'; then
-        echo "reusing bun 1.4.0 at $BUN_INSTALL"
-      else
-        rm -rf "$BUN_INSTALL"
-        curl -fsSL https://bun.sh/install | bash -s bun-v1.4.0
-        bun_bin="$BUN_INSTALL/bin/bun"
-        interp="$(patchelf --print-interpreter "$(command -v nix)")"
-        patchelf --set-interpreter "$interp" --set-rpath "$gcc_lib:$(dirname "$interp")" "$bun_bin"
-      fi
-      bun --version
-      bun install --frozen-lockfile --os '*' --cpu '*'
+    - . scripts/ci/prepare-bun.sh
 
 publish-collector:
   extends: .publish_collector_bun
@@ -52,32 +45,16 @@ publish-collector:
   needs: []
   script:
     - bun run compile:collector
-    - |
-      set -euo pipefail
-      tags=("${CI_COMMIT_SHORT_SHA}" latest)
-      for bin in \
-        rig-analytics-collector-linux-x64 \
-        rig-analytics-collector-linux-arm64 \
-        rig-analytics-collector-darwin-arm64 \
-        rig-analytics-collector-darwin-x64 \
-        rig-analytics-collector-linux-x64.runtime.tar.gz \
-        rig-analytics-collector-linux-arm64.runtime.tar.gz \
-        rig-analytics-collector-darwin-arm64.runtime.tar.gz \
-        rig-analytics-collector-darwin-x64.runtime.tar.gz; do
-        if [ ! -f "dist/${bin}" ]; then
-          echo "ERROR: missing ${bin}"
-          exit 1
-        fi
-        for tag in "${tags[@]}"; do
-          url="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/collector/${tag}/${bin}"
-          echo "uploading ${bin} → ${tag}"
-          curl --fail --show-error \
-            --retry 5 --retry-delay 5 --retry-all-errors \
-            --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
-            --upload-file "dist/${bin}" \
-            "$url"
-        done
-      done
+    - >-
+      bash scripts/ci/upload-generic-package.sh collector "$CI_COMMIT_SHORT_SHA latest"
+      rig-analytics-collector-linux-x64
+      rig-analytics-collector-linux-arm64
+      rig-analytics-collector-darwin-arm64
+      rig-analytics-collector-darwin-x64
+      rig-analytics-collector-linux-x64.runtime.tar.gz
+      rig-analytics-collector-linux-arm64.runtime.tar.gz
+      rig-analytics-collector-darwin-arm64.runtime.tar.gz
+      rig-analytics-collector-darwin-x64.runtime.tar.gz
   # Only when something the binaries are built from changed: the collector,
   # the SDKs `build:sdk` bundles into it, and the toolchain inputs. Each run
   # uploads about 1.6 GB to the package registry, and a main pipeline that
@@ -91,55 +68,17 @@ publish-collector:
         - package.json
         - bun.lock
         - .gitlab-ci.yml
+        - scripts/ci/*
         - scripts/compile-collector.ts
 
 # Portable analytics SDKs (`npm i @slopkit/analytics` and
 # `npm i @slopkit/web-analytics`).
 publish-npm:
   extends: .publish_collector_bun
-  tags:
-    - nix
   stage: deploy
   needs: []
   script:
-    - |
-      set -euo pipefail
-      node_ver=22.19.0
-      node_dir="${HOME}/.node-publish/${node_ver}"
-      if [ ! -x "${node_dir}/bin/npm" ]; then
-        mkdir -p "$(dirname "$node_dir")"
-        curl -fsSL "https://nodejs.org/dist/v${node_ver}/node-v${node_ver}-linux-x64.tar.gz" \
-          | tar -xz -C "$(dirname "$node_dir")"
-        mv "$(dirname "$node_dir")/node-v${node_ver}-linux-x64" "$node_dir"
-      fi
-      export PATH="${node_dir}/bin:$PATH"
-      node -v
-      npm -v
-      bash scripts/with-libstdcxx bun test packages/analytics packages/web-analytics
-      registry="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/npm/"
-      npmrc="${HOME}/.npmrc-analytics-publish"
-      {
-        printf '@slopkit:registry=%s\n' "$registry"
-        printf '//%s/api/v4/projects/%s/packages/npm/:_authToken=%s\n' \
-          "$CI_SERVER_HOST" "$CI_PROJECT_ID" "$CI_JOB_TOKEN"
-        printf '//%s/api/v4/projects/slopkit%%2Fanalytics/packages/npm/:_authToken=%s\n' \
-          "$CI_SERVER_HOST" "$CI_JOB_TOKEN"
-      } > "$npmrc"
-      for package in analytics web-analytics; do
-        cd "${CI_PROJECT_DIR}/packages/${package}"
-        bun run build
-        version="$(bun -e 'console.log(require("./package.json").version)')"
-        if out="$(npm publish --ignore-scripts --userconfig "$npmrc" 2>&1)"; then
-          printf '%s\n' "$out"
-        else
-          printf '%s\n' "$out"
-          if printf '%s\n' "$out" | grep -q 'cannot publish over the previously published'; then
-            echo "already published ${package} ${version}"
-          else
-            exit 1
-          fi
-        fi
-      done
+    - bash scripts/ci/publish-npm.sh
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
@@ -149,35 +88,17 @@ publish-rat:
   needs: []
   script:
     - bun run compile:rat
-    - |
-      set -euo pipefail
-      tags=("${CI_COMMIT_SHORT_SHA}" latest)
-      for bin in \
-        rat-linux-x64 \
-        rat-linux-arm64 \
-        rat-darwin-arm64 \
-        rat-darwin-x64 \
-        rat-linux-x64.runtime.tar.gz \
-        rat-linux-arm64.runtime.tar.gz \
-        rat-darwin-arm64.runtime.tar.gz \
-        rat-darwin-x64.runtime.tar.gz \
-        install.sh; do
-        if [ ! -f "${bin}" ] && [ ! -f "dist/${bin}" ]; then
-          echo "ERROR: missing ${bin}"
-          exit 1
-        fi
-        src="${bin}"
-        [ -f "dist/${bin}" ] && src="dist/${bin}"
-        for tag in "${tags[@]}"; do
-          url="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/rat/${tag}/${bin}"
-          echo "uploading ${bin} → ${tag}"
-          curl --fail --show-error \
-            --retry 5 --retry-delay 5 --retry-all-errors \
-            --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
-            --upload-file "$src" \
-            "$url"
-        done
-      done
+    - >-
+      bash scripts/ci/upload-generic-package.sh rat "$CI_COMMIT_SHORT_SHA latest"
+      rat-linux-x64
+      rat-linux-arm64
+      rat-darwin-arm64
+      rat-darwin-x64
+      rat-linux-x64.runtime.tar.gz
+      rat-linux-arm64.runtime.tar.gz
+      rat-darwin-arm64.runtime.tar.gz
+      rat-darwin-x64.runtime.tar.gz
+      install.sh
   # As publish-collector, plus rat itself: rat embeds the collector.
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
@@ -188,6 +109,7 @@ publish-rat:
         - package.json
         - bun.lock
         - .gitlab-ci.yml
+        - scripts/ci/*
         - packages/rat/**/*
         - scripts/compile-rat.ts
         - install.sh
@@ -196,6 +118,7 @@ publish_panel:
   extends: .push:ci-before
   stage: deploy
   needs: ["wait"]
+  interruptible: false
   variables:
     CONTAINER_RUNTIME: podman
     CONTAINER_PLATFORM: linux/amd64
@@ -206,15 +129,3 @@ publish_panel:
   rules:
     - if: $CI_PIPELINE_SOURCE == "web"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-
-deploy:
-  extends: .push:deploy
-  environment:
-    name: production
-    url: https://analytics.slopkit.dev
-
-deploy_review:
-  extends: .push:review
-
-stop_review:
-  extends: .push:stop-review

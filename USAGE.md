@@ -123,6 +123,21 @@ npm i @slopkit/analytics
 
 A 200 body is `{"success":true}`.
 
+## Ingest limits
+
+The write key is public in browser SDKs, so ingest is rate-limited per key and per client source. Both limits are on by default.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `COLLECTOR_RATE_LIMIT_PER_KEY` | `100` | requests per second per write key, burst 200 |
+| `COLLECTOR_RATE_LIMIT_PER_SOURCE` | `50` | requests per second per client address, burst 100 |
+
+`0` disables a limit. A request over a limit gets `429`, a plain-text body, and a `retry-after` header in seconds. The check runs before the collector reads the body, so a `429` writes nothing and never reaches a checkpoint.
+
+The source bucket uses the same client address as visitor stamping: the socket address by default, and with `COLLECTOR_TRUST_PROXY` set the address in `COLLECTOR_CLIENT_IP_HEADER` (default `x-forwarded-for`, last entry when it is a list; the hosted collector sets `cf-connecting-ip`). Leave proxy trust off unless the collector sits behind an ingress you control; trusting the header without one lets any client choose its own bucket.
+
+The defaults are a starting point, not load-tested numbers. Raise them if real traffic is throttled.
+
 After ingest, refresh caches. This returns HTTP 202 with an empty body and refreshes in the background; notifications that arrive while a refresh runs fold into the next pass. The collector also POSTs the writer instance and root URLs from `COLLECTOR_PANEL_NOTIFY_URLS` when a request resolves at least one row, including a deduplicated retry.
 
 ```bash
@@ -130,12 +145,24 @@ curl -sS -X POST http://127.0.0.1:7411/internal/notify
 ```
 
 Gawk providers use `GET /ws/events` instead. It requires
-`Authorization: Bearer <COLLECTOR_QUACK_TOKENS value>` and emits
-`ChangeEvent {instance, tables, seq}` frames after a committed insert.
-`Last-Event-ID` replays the retained 1024 events; the per-instance sequence
-lives in `collector_change_seq` and survives a collector restart. Quack stays
-on `:9494` (`quackUri` in the gawk provider config); `/ws/events` is on the
-collector's HTTP port.
+`Authorization: Bearer <COLLECTOR_QUACK_TOKENS value>` (an unknown token gets
+401) and answers with `text/event-stream`. An ingest that inserts rows sends one
+`ChangeEvent {instance, tables, seq}` frame for the token's instance; a retried
+batch whose rows all dedupe inserts nothing and sends no frame. `tables` names
+every stored table that took rows in that ingest, so a `/v1/logs` request that
+carries function coverage lists both `otel_logs` and `function_coverage`;
+recopy each table in the list. A `root` token receives frames from every
+instance.
+
+`Last-Event-ID: <seq>` replays the events this collector process still retains
+above that sequence (the newest 1024). The sequence is per instance and the
+1024-event backlog is shared, so a `root` consumer that resumes with a sequence
+from one instance can skip another instance's lower numbers. Replay is reliable
+only on a single-instance token. The sequence lives in `collector_change_seq`,
+so it continues across a collector restart, but events older than a restart are
+not replayed. Keep-alive comments every 15s keep a quiet connection open. Quack
+stays on `:9494` (`quackUri` in the gawk provider config); `/ws/events` is on
+the collector's HTTP port.
 
 ## Browse
 
