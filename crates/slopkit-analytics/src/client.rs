@@ -52,7 +52,10 @@ struct Queued {
 struct Inner {
     host: String,
     write_key: Option<String>,
-    client: reqwest::Client,
+    /// `Err` when no client could be built, e.g. a host without a CA bundle
+    /// (the platform verifier loads it up front). Flushes then fail like an
+    /// unreachable collector instead of panicking.
+    client: Result<reqwest::Client, String>,
     queue: Mutex<Vec<Queued>>,
     flush_lock: AsyncMutex<()>,
 }
@@ -84,7 +87,7 @@ pub fn create_analytics(opts: AnalyticsOptions) -> Analytics {
         .timeout(timeout)
         .connect_timeout(timeout)
         .build()
-        .unwrap_or_else(|_| reqwest::Client::new());
+        .map_err(|err| err.to_string());
     Analytics {
         inner: Arc::new(Inner {
             host: opts.host.trim_end_matches('/').to_string(),
@@ -290,7 +293,14 @@ impl Analytics {
         items: &[Queued],
         failed: &mut Vec<Queued>,
     ) -> Result<(), AnalyticsError> {
-        let mut request = self.inner.client.post(format!("{}{path}", self.inner.host));
+        let client = match &self.inner.client {
+            Ok(client) => client,
+            Err(err) => {
+                failed.extend(items.iter().map(clone_queued));
+                return Err(AnalyticsError(format!("{path}: {err}")));
+            }
+        };
+        let mut request = client.post(format!("{}{path}", self.inner.host));
         request = request.header("content-type", "application/json");
         for (key, value) in authorization_header(self.inner.write_key.as_deref()) {
             request = request.header(key, value);
