@@ -62,8 +62,19 @@ pub struct Analytics {
     inner: Arc<Inner>,
 }
 
+/// Install rustls' ring provider as the process default, unless the
+/// application already installed one. reqwest is built without a provider of
+/// its own (`rustls-no-provider`), so an HTTPS client needs one in place.
+pub fn ensure_crypto_provider() {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // Losing a race to another thread's install is fine: one is in place.
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+}
+
 /// Create an analytics client for a local or hosted collector.
 pub fn create_analytics(opts: AnalyticsOptions) -> Analytics {
+    ensure_crypto_provider();
     let timeout = Duration::from_millis(opts.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS));
     let client = reqwest::Client::builder()
         .timeout(timeout)

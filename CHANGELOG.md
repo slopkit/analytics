@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- The Rust crate no longer pulls in aws-lc. reqwest is built with `rustls-no-provider`, and `create_analytics` installs rustls' ring provider as the process default unless the application installed one first (`ensure_crypto_provider` does it on its own). Certificates are checked by the platform verifier, as before.
 - Changed `POST /internal/notify` to answer HTTP 202 at once and run one coalesced refresh in the background, so a burst of ingest batches no longer starts a refresh per batch.
 
 ### Fixed
