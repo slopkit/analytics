@@ -75,6 +75,33 @@ analytics.close();
 
 The published package is ESM JavaScript in `dist/`, so Node 18+ can `import "@slopkit/analytics"` without Bun. `bun run --filter @slopkit/analytics build` emits that folder; `npm pack` / publish runs the same build.
 
+## Command-line tools
+
+`@slopkit/analytics/cli` (Node and Bun) and the Rust crate's `cli` feature (`slopkit_analytics::cli`) record one `cli.command.completed` event per command. It carries `product`, `command` (a path from a list the tool passes in, never its arguments), `exitCode`, `durationMs`, `cliVersion`, `os`, `arch` and `ci`, plus the metric points `<product>.cli.command_count` and `<product>.cli.duration_ms`.
+
+```typescript
+import { commandPath, createCliTelemetry } from "@slopkit/analytics/cli";
+
+const telemetry = createCliTelemetry({ product: "tool", version: "1.2.3", writeKey: "sk_..." });
+const args = process.argv.slice(2);
+if (args[0] === "analytics") process.exit(telemetry.command(args[1]));
+const code = await telemetry.run(args, commandPath(args, ["build", "config set"]), () => main(args));
+process.exit(code);
+```
+
+```rust
+use slopkit_analytics::cli::{command_path, CliTelemetry};
+
+let telemetry = CliTelemetry::new("tool", env!("CARGO_PKG_VERSION"), "sk_...");
+let args: Vec<String> = std::env::args().skip(1).collect();
+let code = telemetry.run(&args, &command_path(&args, &["build", "config set"]), || run(&args));
+std::process::exit(code);
+```
+
+The first recorded command creates an anonymous installation id in `<data dir>/<product>/analytics-install-id` and prints a four-line notice to stderr. Help, version, completion and `analytics` itself never record. The send is bounded to one second.
+
+Users turn it off with `<product> analytics off` (which writes `enabled = false` to `<config dir>/<product>/analytics.toml`), `DO_NOT_TRACK=1`, or `SLOPKIT_ANALYTICS=off`. `SLOPKIT_ANALYTICS_HOST` and `SLOPKIT_ANALYTICS_WRITE_KEY` point a tool at another collector.
+
 ## Web analytics
 
 Load the browser snippet from the collector. The snippet uses the script URL as

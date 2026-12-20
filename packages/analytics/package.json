@@ -1,19 +1,26 @@
 {
   "name": "@slopkit/analytics",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "HTTP client for SlopKit product analytics events and metrics",
   "type": "module",
   "license": "EUPL-1.2",
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./cli": {
+      "types": "./dist/cli.d.ts",
+      "import": "./dist/cli.js",
+      "default": "./dist/cli.js"
     }
   },
   "scripts": {
-    "build": "rm -rf dist && bun build src/index.ts --outfile dist/index.js --target=node --format=esm --quiet && bun x tsc -p tsconfig.json",
+    "build": "rm -rf dist && bun build src/index.ts src/cli.ts --outdir dist --target=node --format=esm --splitting --quiet && bun x tsc -p tsconfig.json",
     "prepack": "bun run build"
   },
   "engines": {
@@ -24,6 +31,7 @@
     "registry": "https://gitlab.techtailors.net/api/v4/projects/slopkit%2Fanalytics/packages/npm/"
   },
   "devDependencies": {
+    "@types/node": "^22",
     "typescript": "^5.9.2"
   }
 }

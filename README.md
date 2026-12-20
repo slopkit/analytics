@@ -49,6 +49,12 @@ The collector and panel are also published as container images; [Get started](ht
 - [docs/guide.md](docs/guide.md): shared collectors, instance maps and hosted panels.
 - [CONTEXT.md](CONTEXT.md): the vocabulary.
 
+## Telemetry
+
+`rat` sends one anonymous event per command to the hosted SlopKit collector: an installation ID, the command name (`collector`, `panel`, `init`), exit code, duration, version, OS and architecture, and whether it ran in CI. It never sends arguments, paths, events you collect, environment variables or tokens. The collector and the panel record once when they start serving. The first run prints a notice.
+
+Turn it off with `rat analytics off`, `DO_NOT_TRACK=1` or `SLOPKIT_ANALYTICS=off`.
+
 ## Status
 
 Pre-alpha.

@@ -3,7 +3,7 @@
   "private": true,
   "workspaces": ["collector", "panel", "packages/analytics", "packages/rat", "packages/web-analytics"],
   "scripts": {
-    "test": "bash scripts/with-libstdcxx bun test",
+    "test": "DO_NOT_TRACK=1 bash scripts/with-libstdcxx bun test",
     "collector": "bash scripts/with-libstdcxx bun run collector/src/main.ts",
     "panel": "bash scripts/with-libstdcxx bun run panel/src/main.ts",
     "panel:dev": "PANEL_DEV=1 bash scripts/with-libstdcxx bun run panel/src/main.ts",
