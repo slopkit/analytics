@@ -25,6 +25,8 @@
 
 mod auth;
 mod chunk;
+#[cfg(feature = "cli")]
+pub mod cli;
 mod client;
 mod types;
 
