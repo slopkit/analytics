@@ -306,20 +306,31 @@ impl CliTelemetry {
     }
 }
 
-/// True when `args` (without the program name) names help, version,
-/// completion or `analytics`, or is empty. Leading flags are stepped over, so
-/// `tool --json version` is skipped too.
+/// True when `args` (without the program name) is empty, asks for help
+/// (`--help`/`-h` before any `--`), asks for the version (`--version`/`-V`
+/// before the first word), or starts with a [`SKIPPED`] word. A later
+/// `--version`, such as `release --version 1.2.3`, is an option value and
+/// still records.
 pub fn should_skip(args: &[String]) -> bool {
-    if args
-        .iter()
-        .any(|arg| matches!(arg.as_str(), "--help" | "-h" | "--version" | "-V"))
-    {
+    if args.is_empty() {
         return true;
     }
-    match args.iter().find(|arg| !arg.starts_with('-')) {
-        None => args.is_empty(),
-        Some(first) => SKIPPED.contains(&first.as_str()),
+    let before_separator = args.iter().take_while(|arg| arg.as_str() != "--");
+    let mut seen_word = false;
+    for arg in before_separator {
+        match arg.as_str() {
+            "--help" | "-h" => return true,
+            "--version" | "-V" if !seen_word => return true,
+            word if !word.starts_with('-') && !seen_word => {
+                if SKIPPED.contains(&word) {
+                    return true;
+                }
+                seen_word = true;
+            }
+            _ => {}
+        }
     }
+    false
 }
 
 /// The longest entry of `known` that `args` starts with, after leading
@@ -505,6 +516,9 @@ mod tests {
         assert!(should_skip(&args(&["analytics", "off"])));
         assert!(should_skip(&args(&["-q", "help"])));
         assert!(!should_skip(&args(&["build"])));
+        assert!(!should_skip(&args(&["release", "--version", "1.2.3"])));
+        assert!(!should_skip(&args(&["run", "--", "node", "--help"])));
+        assert!(!should_skip(&args(&["--json"])));
     }
 
     #[test]

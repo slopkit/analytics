@@ -63,12 +63,24 @@ export function envOptsOut(): boolean {
   return (dnt !== undefined && !falsy(dnt)) || (flag !== undefined && falsy(flag));
 }
 
-/** True for help, version, completion, `analytics`, or no arguments. */
+/**
+ * True for no arguments, `--help`/`-h` before any `--`, `--version`/`-V`
+ * before the first word, or a first word in `SKIPPED`. A later `--version`
+ * (`release --version 1.2.3`) is an option value and still records.
+ */
 export function shouldSkip(args: string[]): boolean {
-  if (args.some((arg) => ["--help", "-h", "--version", "-V"].includes(arg))) return true;
-  const first = args.find((arg) => !arg.startsWith("-"));
-  if (first === undefined) return args.length === 0;
-  return SKIPPED.includes(first);
+  if (args.length === 0) return true;
+  let seenWord = false;
+  for (const arg of args) {
+    if (arg === "--") break;
+    if (arg === "--help" || arg === "-h") return true;
+    if (!seenWord && (arg === "--version" || arg === "-V")) return true;
+    if (!seenWord && !arg.startsWith("-")) {
+      if (SKIPPED.includes(arg)) return true;
+      seenWord = true;
+    }
+  }
+  return false;
 }
 
 /** The longest entry of `known` that `args` starts with after leading flags, or `""`. */

@@ -38,6 +38,8 @@ describe("cli telemetry", () => {
     expect(shouldSkip(["build", "--help"])).toBe(true);
     expect(shouldSkip(["analytics", "off"])).toBe(true);
     expect(shouldSkip(["build"])).toBe(false);
+    expect(shouldSkip(["release", "--version", "1.2.3"])).toBe(false);
+    expect(shouldSkip(["run", "--", "node", "--help"])).toBe(false);
   });
 
   test("parseEnabled", () => {
