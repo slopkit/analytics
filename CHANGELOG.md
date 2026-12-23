@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Every route under `/internal/` on the panel now requires the shared secret in `X-Internal-Token`, compared in constant time against `PANEL_INTERNAL_TOKEN`. A missing, empty, wrong, or wrong-length header gets the same generic 401 before any DuckDB, catalog, or refresh work, and an unset or empty panel token rejects every `/internal/` request while `/health` stays open. The collector sends `COLLECTOR_PANEL_INTERNAL_TOKEN` on its panel notifies when configured; `rat` and `rat panel` default both sides to `panel-token` locally.
 - The Rust crate no longer pulls in aws-lc. reqwest is built with `rustls-no-provider`, and `create_analytics` installs rustls' ring provider as the process default unless the application installed one first (`ensure_crypto_provider` does it on its own). Certificates are checked by the platform verifier, as before.
 - Changed `POST /internal/notify` to answer HTTP 202 at once and run one coalesced refresh in the background, so a burst of ingest batches no longer starts a refresh per batch.
 

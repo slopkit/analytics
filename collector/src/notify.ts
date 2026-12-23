@@ -16,10 +16,17 @@ export async function notifyInstancePanels(
   urls: Map<string, string>,
   instance: string,
   fetchImpl: typeof fetch = fetch,
-  opts: { timeoutMs?: number; log?: (message: string) => void } = {},
+  opts: {
+    timeoutMs?: number;
+    log?: (message: string) => void;
+    internalToken?: string;
+  } = {},
 ): Promise<void> {
   const timeoutMs = opts.timeoutMs ?? NOTIFY_TIMEOUT_MS;
   const log = opts.log ?? ((m: string) => console.error(m));
+  const headers = opts.internalToken
+    ? { "X-Internal-Token": opts.internalToken }
+    : undefined;
   const targets = new Set<string>();
   const a = urls.get(instance);
   const b = urls.get("root");
@@ -30,6 +37,7 @@ export async function notifyInstancePanels(
       try {
         const res = await fetchImpl(url, {
           method: "POST",
+          headers,
           signal: AbortSignal.timeout(timeoutMs),
         });
         if (failing.delete(url)) log(`panel notify: ${url} answers again`);

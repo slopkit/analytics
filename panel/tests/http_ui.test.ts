@@ -42,9 +42,13 @@ test("GET / serves the stub and /panel-ui from the cached shell", async () => {
     maxRows: 500_000,
     httpHost: "127.0.0.1",
     httpPort: 0,
+    internalToken: "test-secret",
   } satisfies PanelConfig;
   const state: PanelState = { cfg, db: panel, panelCatalog: "p", entries: [] };
-  const http = startPanelHttp({ httpHost: "127.0.0.1", httpPort: 0 }, Promise.resolve({ state, ui: { dist } }));
+  const http = startPanelHttp(
+    { httpHost: "127.0.0.1", httpPort: 0, internalToken: cfg.internalToken },
+    Promise.resolve({ state, ui: { dist } }),
+  );
   try {
     await new Promise((r) => setTimeout(r, 20));
     const page = await fetch(`${http.url}/events`);

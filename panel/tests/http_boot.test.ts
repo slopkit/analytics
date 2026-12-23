@@ -8,7 +8,10 @@ describe("panel HTTP boot", () => {
     const boot = new Promise<{ state: PanelState; ui: { dist: string } }>((resolve) => {
       resolveBoot = resolve;
     });
-    const http = startPanelHttp({ httpHost: "127.0.0.1", httpPort: 0 }, boot);
+    const http = startPanelHttp(
+      { httpHost: "127.0.0.1", httpPort: 0, internalToken: "test-secret" },
+      boot,
+    );
     try {
       const health = await fetch(`${http.url}/health`);
       expect(health.status).toBe(200);

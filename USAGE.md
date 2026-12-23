@@ -20,7 +20,7 @@ rat panel
 
 A second git repo of pages uses the same process. Set `PANEL_REPO_DIR` to that working tree. Hosted panels also set `PANEL_REPO_URL` so the image can clone the tree into its volume.
 
-`COLLECTOR_INSTANCE` and `PANEL_INSTANCE` both default to `local`. Shared collectors configure instance maps such as `COLLECTOR_WRITE_KEYS=roast:sk_roast,slopkit:sk_slopkit`, `COLLECTOR_QUACK_TOKENS=roast:tok_roast,slopkit:tok_slopkit`, and `COLLECTOR_PANEL_NOTIFY_URLS=roast:http://roast/internal/notify,slopkit:http://slopkit/internal/notify`. Each panel uses the matching `PANEL_INSTANCE` and `PANEL_QUACK_TOKEN`.
+`COLLECTOR_INSTANCE` and `PANEL_INSTANCE` both default to `local`. Shared collectors configure instance maps such as `COLLECTOR_WRITE_KEYS=roast:sk_roast,slopkit:sk_slopkit`, `COLLECTOR_QUACK_TOKENS=roast:tok_roast,slopkit:tok_slopkit`, and `COLLECTOR_PANEL_NOTIFY_URLS=roast:http://roast/internal/notify,slopkit:http://slopkit/internal/notify`. Each panel uses the matching `PANEL_INSTANCE` and `PANEL_QUACK_TOKEN`. The collector sends `COLLECTOR_PANEL_INTERNAL_TOKEN` as `X-Internal-Token` to every panel notify; the panel checks `PANEL_INTERNAL_TOKEN` and rejects every `/internal/` path with 401 when it is unset or empty. `rat` and `rat panel` default both to `panel-token` locally.
 
 Collector ingest has no `GET /` (that URL is 404). The collector only accepts POST. If Quack attach fails, the panel ATTACHes `COLLECTOR_DUCKDB_PATH` read-only.
 
@@ -165,10 +165,11 @@ The source bucket uses the same client address as visitor stamping: the socket a
 
 The defaults are a starting point, not load-tested numbers. Raise them if real traffic is throttled.
 
-After ingest, refresh caches. This returns HTTP 202 with an empty body and refreshes in the background; notifications that arrive while a refresh runs fold into the next pass. The collector also POSTs the writer instance and root URLs from `COLLECTOR_PANEL_NOTIFY_URLS` when a request resolves at least one row, including a deduplicated retry.
+After ingest, refresh caches. This returns HTTP 202 with an empty body and refreshes in the background; notifications that arrive while a refresh runs fold into the next pass. The collector also POSTs the writer instance and root URLs from `COLLECTOR_PANEL_NOTIFY_URLS` when a request resolves at least one row, including a deduplicated retry, with `X-Internal-Token` set to `COLLECTOR_PANEL_INTERNAL_TOKEN` when configured. Every path under `/internal/` requires that header to match `PANEL_INTERNAL_TOKEN`, compared in constant time; a missing, empty, or wrong token returns 401 with body `unauthorized` before any work runs. `/health` stays open.
 
 ```bash
-curl -sS -X POST http://127.0.0.1:7411/internal/notify
+curl -sS -X POST http://127.0.0.1:7411/internal/notify \
+  -H 'X-Internal-Token: panel-token'
 ```
 
 Gawk providers use `GET /ws/events` instead. It requires

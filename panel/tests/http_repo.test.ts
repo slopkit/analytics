@@ -54,10 +54,11 @@ async function readyRepoPanel() {
     maxRows: 500_000,
     httpHost: "127.0.0.1",
     httpPort: 0,
+    internalToken: "test-secret",
   } satisfies PanelConfig;
   const state: PanelState = { cfg, db: panel, panelCatalog: "p", entries: [] };
   const http = startPanelHttp(
-    { httpHost: "127.0.0.1", httpPort: 0 },
+    { httpHost: "127.0.0.1", httpPort: 0, internalToken: cfg.internalToken },
     Promise.resolve({ state, ui: { dist: join(dir, "missing-dist") } }),
   );
   return { dir, remote, panel, http };
@@ -93,7 +94,10 @@ test("POST /api/repo/pull rebases onto origin", async () => {
     const body = (await res.json()) as RepoStatus;
     expect(body.behind).toBe(false);
     expect(body.local?.title).toBe("later");
-    const notify = await fetch(`${http.url}/internal/repo-pull`, { method: "POST" });
+    const notify = await fetch(`${http.url}/internal/repo-pull`, {
+      method: "POST",
+      headers: { "X-Internal-Token": "test-secret" },
+    });
     expect(notify.status).toBe(200);
   } finally {
     http.stop();

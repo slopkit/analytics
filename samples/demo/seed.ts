@@ -1,5 +1,6 @@
 const HOST = process.env.COLLECTOR_URL ?? "http://127.0.0.1:7410";
 const NOTIFY = process.env.PANEL_NOTIFY_URL ?? "http://127.0.0.1:7411/internal/notify";
+const INTERNAL_TOKEN = process.env.PANEL_INTERNAL_TOKEN ?? "panel-token";
 
 const USERS = ["u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8", "u9", "u10", "u11", "u12"];
 const PAGES = [
@@ -115,7 +116,10 @@ for (let i = 0; i < metrics.length; i += 40) {
   await post("/v1/metrics", { metrics: metrics.slice(i, i + 40) });
 }
 
-const notify = await fetch(NOTIFY, { method: "POST" });
+const notify = await fetch(NOTIFY, {
+  method: "POST",
+  headers: { "X-Internal-Token": INTERNAL_TOKEN },
+});
 if (!notify.ok && notify.status !== 204) {
   throw new Error(`notify ${notify.status}`);
 }

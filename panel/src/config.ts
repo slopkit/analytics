@@ -15,6 +15,7 @@ export type PanelConfig = {
   maxRows: number;
   httpHost: string;
   httpPort: number;
+  internalToken: string;
   panelUiOrigin?: string;
   panelUiToken?: string;
 };
@@ -36,6 +37,7 @@ export function loadPanelConfig(env: Record<string, string | undefined>): PanelC
     maxRows: Number(env.PANEL_CACHE_MAX_ROWS ?? 500_000),
     httpHost: env.PANEL_HTTP_HOST ?? "127.0.0.1",
     httpPort: Number(env.PANEL_HTTP_PORT ?? 7411),
+    internalToken: env.PANEL_INTERNAL_TOKEN ?? "",
     panelUiOrigin: env.PANEL_UI_ORIGIN ?? "",
     panelUiToken: env.PANEL_UI_TOKEN ?? "",
   };

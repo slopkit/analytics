@@ -30,6 +30,13 @@ describe("panel instance config", () => {
     expect(cfg.panelUiToken).toBe("glpat-x");
   });
 
+  test("reads the token that guards /internal/ and defaults to failing closed", () => {
+    expect(loadPanelConfig({ PANEL_INTERNAL_TOKEN: "secret-token" }).internalToken).toBe(
+      "secret-token",
+    );
+    expect(loadPanelConfig({}).internalToken).toBe("");
+  });
+
   test("normalizes configured instance names to lowercase", () => {
     expect(loadPanelConfig({ PANEL_INSTANCE: "Roast" }).instance).toBe("roast");
     expect(assertInstanceName("Hurl")).toBe("hurl");

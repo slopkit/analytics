@@ -22,6 +22,37 @@ test("notifies the writer instance and root only", async () => {
   ]);
 });
 
+test("sends the internal token header when configured", async () => {
+  const headersSeen: HeadersInit[] = [];
+  const fetchImpl = (async (_url: string | URL, init?: RequestInit) => {
+    headersSeen.push(init?.headers ?? {});
+    return new Response(null, { status: 202 });
+  }) as unknown as typeof fetch;
+  await notifyInstancePanels(
+    new Map([["roast", "http://roast/internal/notify"]]),
+    "roast",
+    fetchImpl,
+    { internalToken: "secret-token" },
+  );
+  expect(headersSeen).toHaveLength(1);
+  expect(new Headers(headersSeen[0]).get("x-internal-token")).toBe("secret-token");
+});
+
+test("omits the internal token header when none is configured", async () => {
+  const headersSeen: HeadersInit[] = [];
+  const fetchImpl = (async (_url: string | URL, init?: RequestInit) => {
+    headersSeen.push(init?.headers ?? {});
+    return new Response(null, { status: 202 });
+  }) as unknown as typeof fetch;
+  await notifyInstancePanels(
+    new Map([["roast", "http://roast/internal/notify"]]),
+    "roast",
+    fetchImpl,
+  );
+  expect(headersSeen).toHaveLength(1);
+  expect(new Headers(headersSeen[0]).get("x-internal-token")).toBeNull();
+});
+
 test("a refused panel notify does not reject", async () => {
   const fetchImpl = (async () => {
     throw new TypeError("connection refused");

@@ -46,6 +46,7 @@ async function seed(dir: string) {
     maxRows: 500_000,
     httpHost: "127.0.0.1",
     httpPort: 0,
+    internalToken: "",
   } satisfies PanelConfig;
   const state: PanelState = { cfg, db: panel, panelCatalog, entries: [] };
   return { col, panel, attach, state };
