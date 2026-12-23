@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
+import { safeStructSql } from "./catalog_field";
 import { decodeCatalogStem, viewName } from "./catalog_name";
 
 export type Catalog = {
@@ -36,23 +37,30 @@ export function loadCatalog(root: string): Catalog {
   return { events, metrics };
 }
 
+export function validateCatalog(catalog: Catalog) {
+  for (const structSql of catalog.events.values()) safeStructSql(structSql);
+  for (const structSql of catalog.metrics.values()) safeStructSql(structSql);
+}
+
 export async function applyCatalogViews(connection: DuckDBConnection, catalog: Catalog) {
+  const statements: string[] = [];
   for (const [name, structSql] of catalog.events) {
     const view = viewName("event", name);
-    await connection.run(`
+    statements.push(`
       CREATE OR REPLACE TEMP VIEW ${view} AS
-      SELECT * EXCLUDE (properties), properties::${structSql} AS properties
+      SELECT * EXCLUDE (properties), properties::${safeStructSql(structSql)} AS properties
       FROM events
       WHERE coalesce(nullif(event, ''), type) = '${name.replace(/'/g, "''")}'
     `);
   }
   for (const [name, structSql] of catalog.metrics) {
     const view = viewName("metric", name);
-    await connection.run(`
+    statements.push(`
       CREATE OR REPLACE TEMP VIEW ${view} AS
-      SELECT * EXCLUDE (attributes), attributes::${structSql} AS attributes
+      SELECT * EXCLUDE (attributes), attributes::${safeStructSql(structSql)} AS attributes
       FROM metrics
       WHERE name = '${name.replace(/'/g, "''")}'
     `);
   }
+  for (const statement of statements) await connection.run(statement);
 }
