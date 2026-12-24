@@ -1,29 +1,35 @@
-## Learned User Preferences
+# Analytics: agent rules
 
-- Own a Segment Spec-like collector in Bun as a Slopkit product decoupled from Rig; do not mention Rig. Do not adopt PostHog, RudderStack, Snowplow, or Evidence as the product.
-- Keep OpenTelemetry for metrics, traces, and logs beside the Segment-like event API.
-- Keep the collector and the panel as separate processes and deploy them as separate services.
-- Local-first: a collector on the user's machine writes local DuckDB so events are not lost offline, local dashboards must work, and an optional uplink pushes to a global collector. Users run the published `rat` binary or Docker images; do not use `bun run` or a clone of this repo to run locally.
-- Build the panel as Bun + Vite + MDX + DuckDB + ECharts. Pages are MDX file routes; charts are MDX components, not raw HTML. ATTACH the collector over Quack. Materialize named queries with CTAS and parquet. No Evidence. Disable HMR only in production; keep it in development.
-- Offline must remain possible (vendor Quack and Wasm assets) but is not an air-gap requirement.
-- Relay is a table-agnostic outbox (`path` + `body` + `message_id`). DuckDB `AFTER INSERT` triggers fill it. Opt-out skips the loop; local recording stays on.
-- The system is product-agnostic: no first-class instrument names, labels, or pages for a specific app. Callers name events and metrics. Catalog is one DuckDB `STRUCT` file per event or metric (`catalog/events/<name>.struct`, `catalog/metrics/<name>.struct`); the filename stem is the name (path-illegal characters percent-encoded). Folder selects the column (`events.properties` vs `metrics.attributes`); the STRUCT body does not repeat the column name. Keep those Segment and OTLP wire names; do not invent a third bag. System pages (`/events`, `/metrics`, `/infer`, `/cache`) live in this repo. Product reports live under `/p` from the instance panel repo (`pages/**/*.mdx`, optional `pages/root.mdx` for `/`).
-- Product questions (counts, timings, uniques) are answered from generic metrics (`value`) and event identity, not from hard-coded `track` names. A raw metric point is stored as `count=1`, `sum`/`min`/`max`=`value`, and default-bound `buckets`. Rows may be merged later. Views may still use `quantile_cont(value, …)`.
-- Panel is git-native: rebase from `template`, optional `origin` backup/dev with force-with-lease, panel commits on save.
-- Treat ingested event and metric payloads as untrusted; panel rendering and APIs must not let row or catalog data cause XSS, CSRF, or similar.
-- This is a new project. Do not keep backwards compatibility. Change call sites, SQL, env, and wire names when the design is better.
+`CONTEXT.md` is the vocabulary: use its terms and avoid the ones it lists under _Avoid_. README, `USAGE.md` and `docs/guide.md` cover running, sending data, shared collectors and hosted panels.
 
-## Learned Workspace Facts
+## Product
 
-- This repo is a new local-first analytics system: Segment-shaped HTTP ingest plus OTLP, stored in DuckDB. Collector and panel are both Bun. Locally the collector is the `rat` binary (`rat panel` starts the panel; `rat init` copies the template into a panel repo).
-- The collector is the only writer of the collector `.duckdb`; it persists with `INSERT` so DuckDB 2.0 `AFTER INSERT` triggers fill `relay_outbox` (Appender is not the v1 path if it skips triggers) and serves Quack on localhost. In a shared deploy the panel ATTACHes Quack through the collector service. Semi-structured columns are DuckDB `VARIANT`, not `JSON`; HTTP stays JSON.
-- The panel never opens the collector `.duckdb` file; it ATTACHes over Quack with a read-only per-instance token, writes `cache.*` in `data/panel.duckdb`, and exports parquet under `data/`. The panel worktree tracks only `data/.gitkeep` from `data/`. `PANEL_INSTANCE` defaults to `local` when unset. The working-tree path is `PANEL_REPO_DIR`. A product panel repo has no panel process, no Dockerfile, and no images. Hosted, this repo publishes `registry.techtailors.net/slopkit/analytics/panel` and the generic package `panel-ui/latest`. The product `deploy.nix` sets `components.panel.image` to that image’s `:latest` with Always pull, plus `PANEL_REPO_URL` and `PANEL_UI_ORIGIN`. The panel clones the repo URL into `PANEL_REPO_DIR` (`/data/panel`). The stub HTML loads the published shell (Chart, infer, cache); product MDX stays compiled on the pod so pages pick up new analytics UI without a redeploy. Local-first uses the vendored copy; `PANEL_DEV=1` stays one Vite app. The product site is `rat.slopkit.dev`; hosted stats are `stats.slopkit.dev`.
-- Client load gate defaults: 32 MiB or 500k rows. Backend CTAS is uncapped. SSE notifies the browser of cache rebuilds. Named-query `/cache` lists last status, last attempt, and last success. Single-query refresh recopies only the collector tables that query names, then rematerializes that query so it sees new ingest. Refresh-all recopies the union of named tables and rematerializes every named query. The panel copies those tables into `cache.*` first; Quack cannot scan the same table twice in one statement.
-- Quack is not used for app ingest or local-to-global relay. Browser ATTACH to collector Quack is out of v1.
-- Relay POSTs `relay_outbox` rows to `{upstream}{path}` and dedups on `message_id`. Triggers set `path` from the domain table (`/v1/batch`, `/v1/metrics`, `/v1/traces`, `/v1/logs`).
-- Local stays one collector and one panel. Shared/global infra: one collector (one DuckDB) and many panel deployments. Instance is context isolation for multiple products or components, not SaaS multi-tenancy. Ingest ignores `instance` on the body and stamps it from the write key. The collector auto-creates per-instance schemas; reserved `root` views are unfiltered for cross-product metrics (do not name a product `root` or `main`). The panel emits `USE <instance>.collector`; authored SQL is `FROM events`. Quack tokens are per-instance; the HTTP proxy is the wall. This repo’s hosted panel is `root`. Do not call the slice `namespace`. Global has no further relay hop.
-- The `@slopkit/analytics` SDK (`createAnalytics({ host })`) POSTs events and metrics over HTTP on web and Node. Events and metrics are separate API surfaces with a shared queue and flush. It must not write the collector DuckDB and must not touch `document` or cookies. `@slopkit/web-analytics` wraps it as the only DOM/cookie layer: IIFE `dist/sdk.js` at collector `GET /sdk.js` (embedded in `rat` and the collector image) plus an npm ESM. IIFE `init(writeKey)` takes the host from `document.currentScript.src`; npm `init` requires `host`. Instance is never an argument. First-party cookies: `sk_anonymous_id`, `sk_user_id` (identify only), `sk_session_started` (sliding 30 minutes). If a cookie write fails, identity is in-memory for that load and every event/metric gets `anonymousIdScope: "page"` (event `context`, metric `attributes`); omit the key when the cookie was written.
-- `@slopkit/web-analytics` is a caller, not a first-class product page: `page()` (not a Page Viewed track); tracks `Click`, `Form Submitted`, `JS Error`; metrics `web.vital.lcp|inp|cls|fcp|ttfb` (first report only), `web.navigation.duration`, `web.scroll.depth` (value is ms from page load, `attributes.percent` every 5%), `web.engagement.ms`. Clicks include `pageMs`, `sessionMs`, and a size-capped `domPath`. No form field values and no `/web` panel page.
-- Infer explorer is two tables (events and metrics): per-row volume, field status (used/promoted combinations, including catalog-only fields), and promote on the right.
-- Domain language lives in `CONTEXT.md` (collector, rat, panel, instance, root, write key, SDK, web analytics, event, metric, relay, opt-out, catalog, panel repo, template, origin, cache, infer explorer).
-- Research notes live in `docs/research/` (`analytics-event-standards.md`, `quack.md`, `evidence.md`, `echarts-react.md`).
+- Analytics is its own SlopKit product: a Segment-Spec-like collector in Bun, decoupled from Rig (leave Rig out of it). PostHog, RudderStack, Snowplow and Evidence are not the product, and none of them gets adopted as it.
+- Keep OpenTelemetry for metrics, traces and logs beside the Segment-like event API.
+- Collector and panel stay separate processes, deployed as separate services.
+- Local-first: the collector on the user's machine writes local DuckDB so nothing is lost offline, local dashboards work, and an optional uplink relays to a global collector. Offline must stay possible (vendored Quack and Wasm assets); an air gap is not a requirement.
+- Users run the published `rat` binary or the container images. Docs and messages never send them to `bun run` or a clone of this repo.
+- This is a new project with no backwards compatibility: when a design is better, change call sites, SQL, env and wire names with it.
+
+## Product-agnostic
+
+- No instrument names, labels or pages for a specific app. Callers name their events and metrics; product questions (counts, timings, uniques) come from generic metric `value`s and event identity, not hard-coded `track` names.
+- Keep the Segment and OTLP bag names (`events.properties`, `metrics.attributes`); invent no third bag.
+- System pages (`/events`, `/metrics`, `/infer`, `/cache`) live in this repo. Product reports live in the instance's panel repo under `/p`.
+- `@slopkit/web-analytics` is an ordinary caller: it gets no first-class panel page (no `/web`) and never records form field values.
+
+## Security
+
+Treat ingested event and metric payloads, and catalog files, as untrusted: panel rendering and APIs must not let row or catalog data cause XSS, CSRF or the like.
+
+## Storage and transport
+
+- The collector is the only writer of its DuckDB. It persists with `INSERT` so the `AFTER INSERT` triggers fill `relay_outbox`; a write path that bypasses triggers (the DuckDB Appender) would silently drop relay rows.
+- The relay outbox stays table-agnostic (`path`, `body`, `message_id`). Opt-out stops the relay loop; local recording stays on.
+- Quack carries panel reads only: not app ingest, not local-to-global relay. Browser ATTACH to the collector's Quack is out of v1.
+- Quack cannot scan the same table twice in one statement, so the panel copies the collector tables a query names into `cache.*` before materializing it.
+- `@slopkit/analytics` (the SDK) POSTs over HTTP and never writes DuckDB or touches cookies. `@slopkit/web-analytics` is the only layer that owns cookies and instruments the page. The instance is never an SDK argument: the collector stamps it from the write key.
+
+## Panel
+
+Bun + Vite + MDX + DuckDB + ECharts. Pages are MDX file routes and charts are MDX components, not raw HTML. HMR stays on in development; only production disables it. The panel is git-native: it rebases its repo onto `template`, commits on save, and may force-with-lease to an optional `origin`.
