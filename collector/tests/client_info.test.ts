@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { clientInfo, normalizeIp, stampContext } from "../src/client_info";
+import { relayOnce } from "../src/relay";
 import { startCollector } from "./helpers";
 
 describe("client info", () => {
@@ -75,6 +76,73 @@ describe("client info", () => {
         FROM events
       `);
       expect(q.getRowObjectsJS()).toEqual([{ ip: "203.0.113.9", country: "DE", path: "/x" }]);
+    });
+  });
+
+  test("a cookieless event keeps the country and gets no address", () => {
+    const seen = { ip: "9.9.9.9", country: "DE" };
+    expect(stampContext({ cookieless: true, ip: "1.1.1.1" }, seen)).toEqual({ cookieless: true, country: "DE" });
+    // Only the marker itself counts, not the page-scoped id or a lookalike value.
+    expect(stampContext({ anonymousIdScope: "page" }, seen)).toEqual({ anonymousIdScope: "page", ...seen });
+    expect(stampContext({ cookieless: "true" }, seen)).toEqual({ cookieless: "true", ...seen });
+  });
+
+  test("the address of a cookieless visitor reaches no table, relay or upstream collector", async () => {
+    const env = { COLLECTOR_TRUST_PROXY: "1", COLLECTOR_COUNTRY_HEADER: "CF-IPCountry" };
+    const visitor = "203.0.113.9";
+    const post = (url: string, path: string, body: unknown) =>
+      fetch(`${url}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": visitor, "cf-ipcountry": "de" },
+        body: JSON.stringify(body),
+      });
+    const event = (name: string, context: Record<string, unknown>) => ({
+      type: "track",
+      event: name,
+      anonymousId: "a1",
+      context,
+    });
+    const contexts = `
+      SELECT event,
+             variant_extract(context, 'ip')::VARCHAR AS ip,
+             variant_extract(context, 'country')::VARCHAR AS country
+      FROM events ORDER BY event
+    `;
+    await startCollector(env, async (local) => {
+      const marked = { cookieless: true, ip: visitor };
+      expect((await post(local.url, "/v1/batch", { batch: [event("Batched", marked)] })).status).toBe(200);
+      expect((await post(local.url, "/v1/track", event("Tracked", marked))).status).toBe(200);
+      expect(
+        (await post(local.url, "/v1/metrics", { metrics: [{ name: "web.vital.lcp", value: 1 }] })).status,
+      ).toBe(200);
+      expect((await local.db.connection.runAndReadAll(contexts)).getRowObjectsJS()).toEqual([
+        { event: "Batched", ip: null, country: "DE" },
+        { event: "Tracked", ip: null, country: "DE" },
+      ]);
+      for (const table of ["events", "metrics", "relay_outbox"]) {
+        const rows = await local.db.connection.runAndReadAll(`SELECT to_json(t)::VARCHAR AS row FROM ${table} t`);
+        const stored = JSON.stringify(rows.getRowObjectsJS());
+        expect(stored).toContain("message_id");
+        expect(stored).not.toContain(visitor);
+      }
+
+      // An unmarked event in the same collector still gets its address.
+      await post(local.url, "/v1/track", event("Unmarked", {}));
+      await startCollector({}, async (upstream) => {
+        await relayOnce({
+          connection: local.db.connection,
+          upstreamUrl: upstream.url,
+          writeKey: "",
+          optOut: false,
+        });
+        const relayed = await upstream.db.connection.runAndReadAll(contexts);
+        // Upstream stamps what it sees: the relaying collector's socket address.
+        expect(relayed.getRowObjectsJS()).toEqual([
+          { event: "Batched", ip: null, country: null },
+          { event: "Tracked", ip: null, country: null },
+          { event: "Unmarked", ip: "127.0.0.1", country: null },
+        ]);
+      });
     });
   });
 
