@@ -1,0 +1,12 @@
+-- Sent by the SlopKit Community hub (slopkit/community, src/analytics.rs).
+-- userId is the Member's id. No property carries what a Member wrote.
+STRUCT(
+  commentId BIGINT,
+  suggestionId BIGINT,
+  projects VARCHAR[],
+  status VARCHAR,
+  reply BOOLEAN,
+  bodyChars BIGINT,
+  images BIGINT,
+  byAuthor BOOLEAN
+)

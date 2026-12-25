@@ -1,5 +1,6 @@
 import type { ViteDevServer } from "vite";
-import { applyCatalogViews, loadCatalog } from "./catalog";
+import { applyCatalogViews, loadCatalog, validateCatalog } from "./catalog";
+import { InvalidCatalogFieldError } from "./catalog_field";
 import {
   cacheEntryFromError,
   materialize,
@@ -12,7 +13,7 @@ import {
 import type { PanelConfig } from "./config";
 import { applyHouseMacros, reattachCollector, withPanelLock, type PanelDb } from "./db";
 import { ensurePanelRepo, panelRepoStatus, repoHead } from "./git";
-import { inferEvents, inferMetrics, promoteEvent, promoteMetric } from "./infer";
+import { inferEvents, inferMetrics, promoteEvent, promoteMetric, structBody } from "./infer";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { discoverQueries } from "./queries";
@@ -41,6 +42,8 @@ export function refresh(state: PanelState, name?: string): Promise<void> {
 }
 
 async function refreshUnlocked(state: PanelState, name?: string) {
+  const catalog = loadCatalog(state.cfg.repoRoot);
+  validateCatalog(catalog);
   await applyHouseMacros(state.db.connection);
   await reattachCollector(
     state.db.connection,
@@ -75,7 +78,7 @@ async function refreshUnlocked(state: PanelState, name?: string) {
       tables,
     );
   }
-  await applyCatalogViews(state.db.connection, loadCatalog(state.cfg.repoRoot));
+  await applyCatalogViews(state.db.connection, catalog);
   const prevByName = new Map(state.entries.map((e) => [e.name, e]));
   const updated = new Map<string, CacheEntry>();
   for (const q of selected) {
@@ -250,17 +253,47 @@ async function panelFetch(
         });
       }
       if (req.method === "POST" && url.pathname === "/api/promote") {
-        const body = (await req.json()) as {
-          kind: "event" | "metric";
-          name: string;
-          keys: Record<string, string>;
-        };
-        const rel =
-          body.kind === "event"
-            ? promoteEvent(state.cfg.repoRoot, body.name, body.keys)
-            : promoteMetric(state.cfg.repoRoot, body.name, body.keys);
-        await refresh(state);
-        return Response.json({ path: rel });
+        const invalid = () => new Response("invalid promote request", { status: 400 });
+        let body: unknown;
+        try {
+          body = await req.json();
+        } catch {
+          return invalid();
+        }
+        if (typeof body !== "object" || body === null || Array.isArray(body)) return invalid();
+        const request = body as Record<string, unknown>;
+        const kind = request.kind;
+        const name = request.name;
+        const keys = request.keys;
+        if (
+          (kind !== "event" && kind !== "metric") ||
+          typeof name !== "string" ||
+          typeof keys !== "object" ||
+          keys === null ||
+          Array.isArray(keys) ||
+          !Object.values(keys).every((value) => typeof value === "string")
+        ) {
+          return invalid();
+        }
+        const fields = keys as Record<string, string>;
+        try {
+          structBody(fields);
+          validateCatalog(loadCatalog(state.cfg.repoRoot));
+        } catch (err) {
+          if (err instanceof InvalidCatalogFieldError) return invalid();
+          throw err;
+        }
+        try {
+          const rel =
+            kind === "event"
+              ? promoteEvent(state.cfg.repoRoot, name, fields)
+              : promoteMetric(state.cfg.repoRoot, name, fields);
+          await refresh(state);
+          return Response.json({ path: rel });
+        } catch (err) {
+          if (err instanceof InvalidCatalogFieldError) return invalid();
+          throw err;
+        }
       }
       if (url.pathname === "/cache/index.json") {
         return Response.json(state.entries);

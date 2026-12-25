@@ -1,0 +1,24 @@
+-- catalogVersion: 1.0.0
+STRUCT(
+  catalogVersion VARCHAR,
+  agentName VARCHAR,
+  agentTag VARCHAR,
+  backend VARCHAR,
+  runtimeVersion VARCHAR,
+  runtimeLocation VARCHAR,
+  status VARCHAR,
+  runDurationMs BIGINT,
+  promptCount BIGINT,
+  responseCount BIGINT,
+  promptToFirstResponseDurationMs BIGINT,
+  responseDurationMs BIGINT,
+  idleDurationMs BIGINT,
+  "rig.session.count" BIGINT,
+  "rig.session.run_duration_ms" BIGINT,
+  "rig.session.prompt_count" BIGINT,
+  "rig.session.response_count" BIGINT,
+  "rig.session.prompt_to_first_response_duration_ms" BIGINT,
+  "rig.session.response_duration_ms" BIGINT,
+  "rig.session.idle_duration_ms" BIGINT,
+  "rig.session.failure_count" BIGINT
+)

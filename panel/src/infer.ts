@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
+import { buildStructBody, parseStructFields } from "./catalog_field";
 import { encodeCatalogStem } from "./catalog_name";
 
 export type StructField = { key: string; type: string };
@@ -29,30 +30,7 @@ export type InferMetric = {
 };
 
 export function structFields(body: string): StructField[] {
-  const m = body.match(/^STRUCT\s*\((.*)\)\s*$/is);
-  if (!m) return [];
-  const inner = m[1] ?? "";
-  const parts: string[] = [];
-  let depth = 0;
-  let start = 0;
-  for (let i = 0; i < inner.length; i++) {
-    const c = inner[i];
-    if (c === "(") depth++;
-    else if (c === ")") depth--;
-    else if (c === "," && depth === 0) {
-      parts.push(inner.slice(start, i));
-      start = i + 1;
-    }
-  }
-  parts.push(inner.slice(start));
-  return parts
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .map((part) => {
-      const sp = part.search(/\s+/);
-      if (sp < 0) return { key: part, type: "VARCHAR" };
-      return { key: part.slice(0, sp), type: part.slice(sp).trim() };
-    });
+  return parseStructFields(body);
 }
 
 function keysFromTypeof(vtype: string): string[] {
@@ -234,10 +212,7 @@ export async function inferMetrics(
 }
 
 export function structBody(keys: Record<string, string>): string {
-  const fields = Object.entries(keys)
-    .map(([k, t]) => `  ${k} ${t}`)
-    .join(",\n");
-  return `STRUCT(\n${fields}\n)`;
+  return buildStructBody(keys);
 }
 
 export function promoteEvent(
