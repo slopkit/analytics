@@ -238,6 +238,7 @@ export function startCollectorHttp(
               cfg.panelNotifyUrls,
               resolved.instance,
               fetchImpl,
+              { internalToken: cfg.panelInternalToken },
             );
           }
           return Response.json({ success: true });

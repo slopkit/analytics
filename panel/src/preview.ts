@@ -1,6 +1,11 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadImportMap, resolvePanelUiRoot, servePanelUi } from "./panel_ui";
+import {
+  internalRequestAuthorized,
+  isInternalPath,
+  unauthorizedInternal,
+} from "./internal_guard";
 import { isSpaPath } from "./spa_path";
 import { panelStubHtml } from "./stub_html";
 import { buildPanelShell, buildPanelUi, distResponse, panelDistDir, panelUiDir } from "./ui_dist";
@@ -17,6 +22,12 @@ const server = Bun.serve({
   async fetch(req) {
     const url = new URL(req.url);
     if (url.pathname === "/health") return new Response("ok");
+    if (
+      isInternalPath(url.pathname) &&
+      !internalRequestAuthorized(req, process.env.PANEL_INTERNAL_TOKEN ?? "")
+    ) {
+      return unauthorizedInternal();
+    }
     if (url.pathname === "/api/infer") return Response.json({ events: [], metrics: [] });
     if (url.pathname === "/api/repo") {
       return Response.json({ local: null, remote: null, behind: false });

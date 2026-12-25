@@ -6,7 +6,10 @@ import { loadConfig } from "../src/config";
 import { applyOptOut, openCollectorDb } from "../src/db";
 import { startCollectorHttp } from "../src/http";
 
-async function ingestWithPanel(fetchImpl: typeof fetch) {
+async function ingestWithPanel(
+  fetchImpl: typeof fetch,
+  extraEnv: Record<string, string> = {},
+) {
   const dir = await mkdtemp(join(tmpdir(), "pa-col-"));
   const cfg = loadConfig({
     COLLECTOR_HTTP_HOST: "127.0.0.1",
@@ -14,6 +17,7 @@ async function ingestWithPanel(fetchImpl: typeof fetch) {
     COLLECTOR_DUCKDB_PATH: join(dir, "collector.duckdb"),
     COLLECTOR_INSTANCE: "roast",
     COLLECTOR_PANEL_NOTIFY_URLS: "roast:http://roast/internal/notify",
+    ...extraEnv,
   });
   const db = await openCollectorDb(cfg.duckdbPath);
   await applyOptOut(db.connection, cfg.optOut);
@@ -56,4 +60,22 @@ test("ingest does not wait for a panel that never answers", async () => {
     new Promise<Response>(() => {})) as unknown as typeof fetch);
   expect(result.status).toBe(200);
   expect(result.ms).toBeLessThan(2000);
+});
+
+test("ingest sends the configured internal token to the panel", async () => {
+  const headersSeen: HeadersInit[] = [];
+  const fetchImpl = (async (_url: string | URL, init?: RequestInit) => {
+    headersSeen.push(init?.headers ?? {});
+    return new Response(null, { status: 202 });
+  }) as unknown as typeof fetch;
+  const result = await ingestWithPanel(fetchImpl, {
+    COLLECTOR_PANEL_INTERNAL_TOKEN: "secret-token",
+  });
+  expect(result.status).toBe(200);
+  const deadline = Date.now() + 1_000;
+  while (headersSeen.length === 0 && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  expect(headersSeen.length).toBeGreaterThan(0);
+  expect(new Headers(headersSeen[0]).get("x-internal-token")).toBe("secret-token");
 });

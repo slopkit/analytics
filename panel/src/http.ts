@@ -17,6 +17,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { discoverQueries } from "./queries";
 import { loadImportMap, resolvePanelUiRoot, servePanelUi, trySyncPanelUi } from "./panel_ui";
+import {
+  internalRequestAuthorized,
+  isInternalPath,
+  unauthorizedInternal,
+} from "./internal_guard";
 import { isSpaPath } from "./spa_path";
 import { panelStubHtml } from "./stub_html";
 import { buildPanelUi, distResponse, existingPanelDist, panelUiDir } from "./ui_dist";
@@ -167,7 +172,7 @@ function createNotifyQueue(): NotifyQueue {
 }
 
 export function startPanelHttp(
-  bind: Pick<PanelConfig, "httpHost" | "httpPort">,
+  bind: Pick<PanelConfig, "httpHost" | "httpPort" | "internalToken">,
   boot: Promise<PanelBoot>,
 ): { url: string; stop(): void } {
   let ready: PanelBoot | undefined;
@@ -188,6 +193,9 @@ export function startPanelHttp(
       const url = new URL(req.url);
       if (req.method === "GET" && url.pathname === "/health") {
         return new Response("ok");
+      }
+      if (isInternalPath(url.pathname) && !internalRequestAuthorized(req, bind.internalToken)) {
+        return unauthorizedInternal();
       }
       if (error) return new Response(error.message, { status: 500 });
       if (!ready) return new Response("starting", { status: 503 });

@@ -73,6 +73,12 @@ describe("loadConfig instance maps", () => {
     expect(cfg.writeKeyDigests).toHaveLength(0);
     expect(cfg.defaultInstance).toBe("local");
   });
+  test("reads the panel internal token and defaults to none", () => {
+    expect(loadConfig({}).panelInternalToken).toBe("");
+    expect(
+      loadConfig({ COLLECTOR_PANEL_INTERNAL_TOKEN: "secret-token" }).panelInternalToken,
+    ).toBe("secret-token");
+  });
   test("rate limits default on and can be disabled with 0", () => {
     const cfg = loadConfig({});
     expect(cfg.rateLimitPerKey).toBe(100);

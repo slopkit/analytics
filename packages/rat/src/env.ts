@@ -21,6 +21,7 @@ export function collectorEnv(cwd: string, env: Env): Record<string, string> {
     COLLECTOR_INSTANCE: "local",
     COLLECTOR_QUACK_TOKENS: "local:panel-token",
     COLLECTOR_PANEL_NOTIFY_URLS: "local:http://127.0.0.1:7411/internal/notify",
+    COLLECTOR_PANEL_INTERNAL_TOKEN: "panel-token",
   });
 }
 
@@ -32,5 +33,6 @@ export function panelEnv(cwd: string, env: Env): Record<string, string> {
     PANEL_HTTP_HOST: "127.0.0.1",
     PANEL_HTTP_PORT: "7411",
     PANEL_QUACK_TOKEN: "panel-token",
+    PANEL_INTERNAL_TOKEN: "panel-token",
   });
 }

@@ -25,7 +25,7 @@ export COLLECTOR_QUACK_TOKENS=roast:tok_roast,hurl:tok_hurl,slopkit:tok_slopkit
 export COLLECTOR_PANEL_NOTIFY_URLS=roast:http://roast/internal/notify,hurl:http://hurl/internal/notify,slopkit:http://slopkit/internal/notify
 ```
 
-Set each panel's `PANEL_INSTANCE` and `PANEL_QUACK_TOKEN` to its matching map entry. `COLLECTOR_INSTANCE` selects the default local instance and the token served by Quack.
+Set each panel's `PANEL_INSTANCE` and `PANEL_QUACK_TOKEN` to its matching map entry. `COLLECTOR_INSTANCE` selects the default local instance and the token served by Quack. Set `PANEL_INTERNAL_TOKEN` on each panel and the same value as `COLLECTOR_PANEL_INTERNAL_TOKEN` on the collector so `/internal/` calls carry the shared secret; `rat` and `rat panel` use `panel-token` locally.
 
 If Quack attach fails, the panel ATTACHes `COLLECTOR_DUCKDB_PATH` read-only so a local demo still works.
 

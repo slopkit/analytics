@@ -41,10 +41,14 @@ async function readyPanel(dir: string) {
     maxRows: 500_000,
     httpHost: "127.0.0.1",
     httpPort: 0,
+    internalToken: "test-secret",
   } satisfies PanelConfig;
   const state: PanelState = { cfg, db: panel, panelCatalog, entries: [] };
   await refresh(state);
-  const http = startPanelHttp({ httpHost: "127.0.0.1", httpPort: 0 }, Promise.resolve({ state, ui: { dist: "/tmp/missing-panel-dist" } }));
+  const http = startPanelHttp(
+    { httpHost: "127.0.0.1", httpPort: 0, internalToken: cfg.internalToken },
+    Promise.resolve({ state, ui: { dist: "/tmp/missing-panel-dist" } }),
+  );
   return { col, panel, http, state };
 }
 
@@ -72,13 +76,39 @@ test("POST /internal/notify acknowledges and refreshes in the background", async
   const { col, panel, http, state } = await readyPanel(dir);
   try {
     const before = state.entries[0]?.generation ?? 0;
-    const res = await fetch(`${http.url}/internal/notify`, { method: "POST" });
+    const res = await fetch(`${http.url}/internal/notify`, {
+      method: "POST",
+      headers: { "X-Internal-Token": "test-secret" },
+    });
     expect(res.status).toBe(202);
     const deadline = Date.now() + 5_000;
     while ((state.entries[0]?.generation ?? 0) <= before && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     expect(state.entries[0]?.generation ?? 0).toBeGreaterThan(before);
+  } finally {
+    http.stop();
+    await panel.close();
+    await col.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("POST /internal/notify rejects a bad token with the same 401 and no refresh", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pa-http-notify-auth-"));
+  const { col, panel, http, state } = await readyPanel(dir);
+  try {
+    const before = state.entries[0]?.generation ?? 0;
+    const bodies = new Set<string>();
+    for (const token of [undefined, "", "wrong", "test-secre", "test-secret-longer"]) {
+      const headers = token === undefined ? undefined : { "X-Internal-Token": token };
+      const res = await fetch(`${http.url}/internal/notify`, { method: "POST", headers });
+      expect(res.status).toBe(401);
+      bodies.add(await res.text());
+    }
+    expect(bodies).toEqual(new Set(["unauthorized"]));
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(state.entries[0]?.generation ?? 0).toBe(before);
   } finally {
     http.stop();
     await panel.close();

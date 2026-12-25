@@ -24,6 +24,7 @@ export type CollectorConfig = {
   quackTokens: Map<string, string>;
   instanceByQuackToken: Map<string, string>;
   panelNotifyUrls: Map<string, string>;
+  panelInternalToken: string;
   servedQuackToken: string;
   quackUri: string;
   quackProxy: boolean;
@@ -94,6 +95,7 @@ export function loadConfig(
     quackTokens,
     instanceByQuackToken: invertMap(quackTokens),
     panelNotifyUrls,
+    panelInternalToken: env.COLLECTOR_PANEL_INTERNAL_TOKEN ?? "",
     servedQuackToken,
     quackUri: env.COLLECTOR_QUACK_URI ?? "quack:localhost",
     quackProxy: proxy === "1" || proxy === "true" || proxy === "yes",
