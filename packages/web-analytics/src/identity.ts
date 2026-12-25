@@ -1,6 +1,6 @@
 import pkg from "../package.json" with { type: "json" };
 import { browserSignals } from "./browser";
-import { readCookie, writeCookie } from "./cookies";
+import { cookieStore, memoryStore } from "./cookies";
 
 const ANONYMOUS_COOKIE = "sk_anonymous_id";
 const USER_COOKIE = "sk_user_id";
@@ -73,24 +73,26 @@ function pageContext(signals: object): Record<string, unknown> {
   };
 }
 
-export function createIdentity(): Identity {
-  const storedAnonymousId = readCookie(ANONYMOUS_COOKIE);
+export function createIdentity(opts: { cookies?: boolean } = {}): Identity {
+  const useCookies = opts.cookies !== false;
+  const store = useCookies ? cookieStore : memoryStore();
+  const storedAnonymousId = store.read(ANONYMOUS_COOKIE);
   const anonymousId = storedAnonymousId ?? uuid();
   const anonymousWrite = storedAnonymousId
     ? { ok: true }
-    : writeCookie(ANONYMOUS_COOKIE, anonymousId, { maxAge: YEAR });
-  const ephemeral = !anonymousWrite.ok;
+    : store.write(ANONYMOUS_COOKIE, anonymousId, { maxAge: YEAR });
+  const ephemeral = !useCookies || !anonymousWrite.ok;
   const signals = browserSignals();
 
   const now = Date.now();
-  const storedSession = Number(readCookie(SESSION_COOKIE));
+  const storedSession = Number(store.read(SESSION_COOKIE));
   let sessionStarted =
     Number.isFinite(storedSession) && now - storedSession <= SESSION_WINDOW
       ? storedSession
       : now;
-  writeCookie(SESSION_COOKIE, String(sessionStarted), { maxAge: SESSION_MAX_AGE });
+  store.write(SESSION_COOKIE, String(sessionStarted), { maxAge: SESSION_MAX_AGE });
 
-  let userId = readCookie(USER_COOKIE);
+  let userId = store.read(USER_COOKIE);
 
   const identity: Identity = {
     anonymousId,
@@ -103,7 +105,7 @@ export function createIdentity(): Identity {
     ephemeral,
     touchSession() {
       const now = Date.now();
-      const rawStoredSession = readCookie(SESSION_COOKIE);
+      const rawStoredSession = store.read(SESSION_COOKIE);
       const storedSession = Number(rawStoredSession);
       if (
         !rawStoredSession ||
@@ -115,19 +117,21 @@ export function createIdentity(): Identity {
       } else {
         sessionStarted = storedSession;
       }
-      writeCookie(SESSION_COOKIE, String(sessionStarted), { maxAge: SESSION_MAX_AGE });
+      store.write(SESSION_COOKIE, String(sessionStarted), { maxAge: SESSION_MAX_AGE });
     },
     identify(nextUserId: string) {
       identity.setUserId(nextUserId);
     },
     setUserId(nextUserId: string) {
       userId = nextUserId;
-      writeCookie(USER_COOKIE, nextUserId, { maxAge: YEAR });
+      store.write(USER_COOKIE, nextUserId, { maxAge: YEAR });
     },
     eventContext() {
       return {
         ...pageContext(signals),
         ...(ephemeral ? { anonymousIdScope: "page" } : {}),
+        // Tells the collector not to store the visitor's address.
+        ...(useCookies ? {} : { cookieless: true }),
       };
     },
     metricAttributes() {

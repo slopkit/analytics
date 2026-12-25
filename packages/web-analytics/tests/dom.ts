@@ -1,4 +1,4 @@
-export type CookieJar = { raw: string; writable: boolean; writes: string[] };
+export type CookieJar = { raw: string; writable: boolean; writes: string[]; reads: number };
 type Listener = EventListenerOrEventListenerObject;
 
 export function installDom(opts?: {
@@ -15,6 +15,7 @@ export function installDom(opts?: {
     raw: "",
     writable: opts?.cookieWritable !== false,
     writes: [],
+    reads: 0,
   };
   const documentListeners = new Map<string, Set<Listener>>();
   const url = new URL(opts?.href ?? "https://app.example/pricing?utm_source=news");
@@ -44,6 +45,7 @@ export function installDom(opts?: {
   };
   Object.defineProperty(doc, "cookie", {
     get() {
+      cookies.reads += 1;
       return cookies.raw;
     },
     set(v: string) {

@@ -39,6 +39,14 @@ export type WebInitOptions = {
   flushIntervalMs?: number;
   fetchImpl?: typeof fetch;
   /**
+   * Set to `false` to store nothing on the visitor's device and read nothing
+   * from it. The anonymous id, session and identified user then live in memory
+   * until the next full page load, and events and metrics carry
+   * `anonymousIdScope: "page"`. Events also carry `context.cookieless`, which
+   * makes the collector leave out the visitor's IP address. Default `true`.
+   */
+  cookies?: boolean;
+  /**
    * Turn instruments off, for example `{ clicks: false }` on a site whose
    * links and buttons show people's names or posts.
    */
@@ -62,7 +70,7 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
       ? { writeKey: writeKeyOrOpts }
       : writeKeyOrOpts;
   const host = resolveHost(opts.host);
-  const identity = createIdentity();
+  const identity = createIdentity({ cookies: opts.cookies });
   identity.touchSession();
   current = decorate(createAnalytics({
     host,

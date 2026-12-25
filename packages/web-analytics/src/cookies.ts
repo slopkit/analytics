@@ -2,11 +2,17 @@ type CookieOptions = {
   maxAge: number;
 };
 
+/** Where identity and session values live. */
+export type IdentityStore = {
+  read(name: string): string | undefined;
+  write(name: string, value: string, options: CookieOptions): { ok: boolean };
+};
+
 function available(): boolean {
   return typeof document !== "undefined";
 }
 
-export function readCookie(name: string): string | undefined {
+function readCookie(name: string): string | undefined {
   if (!available()) return undefined;
   try {
     const prefix = `${encodeURIComponent(name)}=`;
@@ -21,7 +27,7 @@ export function readCookie(name: string): string | undefined {
   }
 }
 
-export function writeCookie(
+function writeCookie(
   name: string,
   value: string,
   options: CookieOptions,
@@ -37,4 +43,18 @@ export function writeCookie(
   } catch {
     return { ok: false };
   }
+}
+
+export const cookieStore: IdentityStore = { read: readCookie, write: writeCookie };
+
+/** Keeps values for this page load and never touches `document.cookie`. */
+export function memoryStore(): IdentityStore {
+  const values = new Map<string, string>();
+  return {
+    read: (name) => values.get(name),
+    write(name, value) {
+      values.set(name, value);
+      return { ok: true };
+    },
+  };
 }

@@ -26,4 +26,28 @@ describe("web analytics against a collector", () => {
       dom.uninstall();
     });
   });
+
+  test("the collector stores no address for cookieless events", async () => {
+    await startCollector({}, async ({ url, db }) => {
+      const dom = installDom();
+      globalThis.history = { pushState() {}, replaceState() {} } as History;
+
+      for (const cookies of [false, true]) {
+        const analytics = init({ host: url, flushIntervalMs: 0, cookies });
+        analytics.events.track({ event: cookies ? "With cookies" : "Cookieless" });
+        await analytics.flush();
+        analytics.close();
+      }
+
+      const rows = await db.connection.runAndReadAll(`
+        SELECT event, variant_extract(context, 'ip')::VARCHAR AS ip
+        FROM events WHERE type = 'track' ORDER BY event
+      `);
+      expect(rows.getRowObjectsJS()).toEqual([
+        { event: "Cookieless", ip: null },
+        { event: "With cookies", ip: "127.0.0.1" },
+      ]);
+      dom.uninstall();
+    });
+  });
 });
