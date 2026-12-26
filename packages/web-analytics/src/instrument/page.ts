@@ -26,8 +26,13 @@ export function bindPage(
   }
 
   let active = true;
+  let lastHref: string | undefined;
   const firePage = () => {
     if (!active) return;
+    // Routers call replaceState to save the scroll position, and a fragment
+    // link fires popstate and hashchange: only a new address is a new page.
+    if (location.href === lastHref) return;
+    lastHref = location.href;
     const url = new URL(location.href);
     client.events.page({
       properties: {

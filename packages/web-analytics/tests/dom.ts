@@ -96,3 +96,14 @@ export function installDom(opts?: {
     },
   };
 }
+
+/** A `history` whose calls move `location`, as a browser's do. */
+export function installHistory(onUrl: (url: string) => void = () => {}): void {
+  const move = (_state: unknown, _title: string, url?: string | URL | null) => {
+    if (url == null) return;
+    onUrl(String(url));
+    const at = globalThis.location as unknown as URL;
+    at.href = new URL(String(url), at.href).href;
+  };
+  globalThis.history = { pushState: move, replaceState: move } as History;
+}
