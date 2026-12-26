@@ -50,4 +50,32 @@ describe("web analytics against a collector", () => {
       dom.uninstall();
     });
   });
+
+  test("a page the client sends again on leaving is stored once", async () => {
+    await startCollector({}, async ({ url, db }) => {
+      const dom = installDom();
+      globalThis.history = { pushState() {}, replaceState() {} } as History;
+      let failed = false;
+      const analytics = init({
+        host: url,
+        flushIntervalMs: 0,
+        fetchImpl: (async (input: RequestInfo | URL, request?: RequestInit) => {
+          const response = await fetch(input, request);
+          if (failed) return response;
+          // The collector stored it, but the page was unloading.
+          failed = true;
+          throw new TypeError("Failed to fetch");
+        }) as typeof fetch,
+      });
+      await analytics.flush().catch(() => {});
+      await analytics.flush();
+      expect(failed).toBe(true);
+      const rows = await db.connection.runAndReadAll(
+        "SELECT count(*)::INTEGER AS n FROM events WHERE type = 'page'",
+      );
+      expect(rows.getRowObjectsJS()).toEqual([{ n: 1 }]);
+      analytics.close();
+      dom.uninstall();
+    });
+  });
 });

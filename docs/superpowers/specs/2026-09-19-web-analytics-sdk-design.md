@@ -131,11 +131,13 @@ Do not copy user agent, screen, UTMs, title, or full URL onto metrics.
 
 `events.page()` on first load and on SPA changes. Wrap `history.pushState` and `history.replaceState`. Listen to `popstate` and `hashchange`. A call or event that leaves the address as it was sends nothing: routers use `replaceState` to save the scroll position.
 
+The first page is sent at once. A later one waits until `document.title` changes, for at most 5 seconds, because routers set the title after the address. It is sent early on `flush`, `close`, `pagehide`, a hidden tab or the next address change; `title` is then left out if it is still the one the last page was sent with and the path is not. A title that already differs from the last page's at the navigation was probably set first, so that page waits at most 1 second. An empty title counts as not set yet. Timestamp, address and context are those of the navigation.
+
 Properties: `path`, `title`, `url`, `referrer`, `search`.
 
 Not a `track` named `Page Viewed`.
 
-Mark page start at each `page()` so `pageMs` on clicks is ms since that mark.
+Mark page start at each navigation, not when its `page()` is sent, so `pageMs` on clicks is ms since that mark.
 
 ### Metrics
 
@@ -178,7 +180,7 @@ Properties:
 - `href` — closest ancestor `a[href]`
 - `path` — `location.pathname`
 - `outbound` — `true` when that `href` is another host
-- `pageMs` — ms since the last `page()`
+- `pageMs` — ms since the last page start
 - `sessionMs` — ms since `sk_session_started` (or the in-memory start)
 - `domPath` — array from document toward the target, each step `{ tag, id, class, index }`
   - `tag` lowercased

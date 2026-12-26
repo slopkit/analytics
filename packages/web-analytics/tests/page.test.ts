@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { init, resetWebAnalyticsForTests } from "../src/index";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { init, pageStartedAtMs, resetWebAnalyticsForTests } from "../src/index";
 import { installDom, installHistory } from "./dom";
 
 afterEach(() => resetWebAnalyticsForTests());
@@ -121,5 +121,241 @@ describe("page instrumentation", () => {
     ]);
     a.close();
     dom.uninstall();
+  });
+
+  describe("the title of a page reached without a full load", () => {
+    type Page = {
+      timestamp: string;
+      properties: Record<string, string>;
+      context: { page: Record<string, string>; campaign?: Record<string, string> };
+    };
+    const realNow = Date.now;
+    let dom: ReturnType<typeof installDom>;
+    let pages: Page[];
+
+    beforeEach(() => {
+      dom = installDom({ href: "https://app.example/a" });
+      document.title = "A";
+      installHistory();
+      pages = [];
+    });
+    afterEach(() => {
+      Date.now = realNow;
+      resetWebAnalyticsForTests();
+      dom.uninstall();
+    });
+
+    /** Starts the SDK with the first page sent and forgotten. */
+    async function start(flushIntervalMs = 0) {
+      const a = init({
+        writeKey: "wk",
+        host: "http://collector.test",
+        flushIntervalMs,
+        fetchImpl: async (_i, init) => {
+          const body = JSON.parse(String(init?.body));
+          pages.push(...(body.batch ?? []).filter((e: { type: string }) => e.type === "page"));
+          return new Response("{}", { status: 200 });
+        },
+      });
+      await a.flush();
+      expect(pages.map((p) => p.properties.title)).toEqual(["A"]);
+      pages.length = 0;
+      return a;
+    }
+    const titles = () => pages.map((p) => [p.properties.path, p.properties.title]);
+
+    /** Back and forward move the address before the router renders. */
+    function traverse(url: string) {
+      const at = globalThis.location as unknown as URL;
+      at.href = new URL(url, at.href).href;
+      dom.dispatchWindow("popstate", new Event("popstate"));
+    }
+
+    test("is the new page's when the router sets it after pushState", async () => {
+      const a = await start(10);
+      history.pushState({}, "", "/b");
+      // Astro shows the old title during pushState and the new one after it.
+      document.title = "B";
+      await Bun.sleep(120);
+      expect(titles()).toEqual([["/b", "B"]]);
+      expect(pages[0]!.context.page).toEqual(pages[0]!.properties);
+      a.close();
+    });
+
+    test("is waited for while back fetches the page, and the time is the navigation's", async () => {
+      const a = await start(10);
+      const before = Date.now();
+      traverse("/b");
+      const after = Date.now();
+      await Bun.sleep(150);
+      expect(pages).toEqual([]);
+      document.title = "B";
+      await Bun.sleep(120);
+      expect(titles()).toEqual([["/b", "B"]]);
+      const at = Date.parse(pages[0]!.timestamp);
+      expect(at).toBeGreaterThanOrEqual(before);
+      expect(at).toBeLessThanOrEqual(after);
+      expect(pageStartedAtMs()).toBe(at);
+      a.close();
+    });
+
+    test("is the shared one when it has not changed for 5 seconds", async () => {
+      const a = await start(10);
+      const now = realNow();
+      Date.now = () => now;
+      history.pushState({}, "", "/b");
+      Date.now = () => now + 4_900;
+      await Bun.sleep(120);
+      expect(pages).toEqual([]);
+      Date.now = () => now + 5_000;
+      await Bun.sleep(120);
+      expect(titles()).toEqual([["/b", "A"]]);
+      a.close();
+    });
+
+    test("is the page's own, not the next page's, when the router sets it first", async () => {
+      const a = await start();
+      for (const name of ["b", "c", "d"]) {
+        document.title = name.toUpperCase();
+        history.pushState({}, "", `/${name}`);
+      }
+      await a.flush();
+      expect(titles()).toEqual([
+        ["/b", "B"],
+        ["/c", "C"],
+        ["/d", "D"],
+      ]);
+      a.close();
+    });
+
+    test("set first is sent after 1 second, before a lazy next route changes it", async () => {
+      const a = await start(10);
+      const now = realNow();
+      Date.now = () => now;
+      document.title = "B";
+      history.pushState({}, "", "/b");
+      Date.now = () => now + 900;
+      await Bun.sleep(120);
+      expect(pages).toEqual([]);
+      Date.now = () => now + 1_000;
+      await Bun.sleep(120);
+      expect(titles()).toEqual([["/b", "B"]]);
+      a.close();
+    });
+
+    test("is waited for when the page before has renamed itself", async () => {
+      const a = await start(10);
+      document.title = "(3) A";
+      history.pushState({}, "", "/b");
+      await Bun.sleep(120);
+      expect(pages).toEqual([]);
+      document.title = "B";
+      await Bun.sleep(120);
+      expect(titles()).toEqual([["/b", "B"]]);
+      a.close();
+    });
+
+    test("is waited for while a lazy route leaves it empty", async () => {
+      const a = await start(10);
+      history.pushState({}, "", "/b");
+      document.title = "";
+      await Bun.sleep(120);
+      expect(pages).toEqual([]);
+      document.title = "B";
+      await Bun.sleep(120);
+      expect(titles()).toEqual([["/b", "B"]]);
+      a.close();
+    });
+
+    test("is not the page's before when a new page changes its query at once", async () => {
+      const a = await start();
+      history.pushState({}, "", "/b");
+      history.replaceState({}, "", "/b?tab=1");
+      await a.flush();
+      expect(titles()).toEqual([
+        ["/b", undefined],
+        ["/b", undefined],
+      ]);
+      a.close();
+    });
+
+    test("is left out, not wrong, when the next navigation comes first", async () => {
+      const a = await start();
+      traverse("/b");
+      traverse("/c?utm_source=news");
+      document.title = "C";
+      await a.flush();
+      expect(titles()).toEqual([
+        ["/b", undefined],
+        ["/c", "C"],
+      ]);
+      // The first page keeps its own address and campaign.
+      expect(pages[0]!.context.page.path).toBe("/b");
+      expect(pages[0]!.context.campaign).toBeUndefined();
+      expect(pages[1]!.context.campaign).toEqual({ utm_source: "news" });
+      a.close();
+    });
+
+    test("is kept when only the query string changed", async () => {
+      const a = await start();
+      history.replaceState({}, "", "/a?q=x");
+      history.replaceState({}, "", "/a?q=xy");
+      await a.flush();
+      expect(titles()).toEqual([
+        ["/a", "A"],
+        ["/a", "A"],
+      ]);
+      a.close();
+    });
+
+    test("does not hold the page back when the tab is hidden or left", async () => {
+      for (const type of ["visibilitychange", "pagehide"] as const) {
+        const a = await start();
+        history.pushState({}, "", `/${type}`);
+        // A link click queues one, so the last flush has something to send.
+        a.events.track({ event: "Click" });
+        await dom.hide(type);
+        expect(titles()).toEqual([[`/${type}`, undefined]]);
+        a.close();
+        history.replaceState({}, "", "/a");
+        pages.length = 0;
+      }
+    });
+
+    test("does not hold the page back while an earlier flush is in flight", async () => {
+      let answer = () => {};
+      const sent: string[] = [];
+      const a = init({
+        writeKey: "wk",
+        host: "http://collector.test",
+        flushIntervalMs: 0,
+        fetchImpl: (_i, init) => {
+          for (const event of JSON.parse(String(init?.body)).batch) {
+            if (event.type === "page") sent.push(event.properties.path);
+          }
+          return new Promise((resolve) => {
+            answer = () => resolve(new Response("{}", { status: 200 }));
+          });
+        },
+      });
+      await Promise.resolve();
+      void a.flush();
+      await Promise.resolve();
+      expect(sent).toEqual(["/a"]);
+      history.pushState({}, "", "/b");
+      await dom.hide("pagehide");
+      expect(sent).toEqual(["/a", "/b"]);
+      answer();
+      a.close();
+    });
+
+    test("does not lose or repeat the page when the client closes", async () => {
+      const a = await start(10);
+      history.pushState({}, "", "/b");
+      a.close();
+      document.title = "B";
+      await Bun.sleep(120);
+      expect(titles()).toEqual([["/b", undefined]]);
+    });
   });
 });
