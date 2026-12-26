@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { installDom } from "./dom";
+import { installDom, installHistory } from "./dom";
 import { init, resetWebAnalyticsForTests } from "../src";
 
 type Listener = (...args: unknown[]) => void;
@@ -137,6 +137,7 @@ test("engagement timing resets after an SPA page change", async () => {
   let now = 1000;
   const originalDateNow = Date.now;
   Date.now = () => now;
+  installHistory();
   const client = await start(fetchCalls);
 
   now = 1800;

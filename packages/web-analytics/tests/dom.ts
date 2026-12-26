@@ -1,4 +1,4 @@
-export type CookieJar = { raw: string; writable: boolean; writes: string[] };
+export type CookieJar = { raw: string; writable: boolean; writes: string[]; reads: number };
 type Listener = EventListenerOrEventListenerObject;
 
 export function installDom(opts?: {
@@ -15,6 +15,7 @@ export function installDom(opts?: {
     raw: "",
     writable: opts?.cookieWritable !== false,
     writes: [],
+    reads: 0,
   };
   const documentListeners = new Map<string, Set<Listener>>();
   const url = new URL(opts?.href ?? "https://app.example/pricing?utm_source=news");
@@ -44,6 +45,7 @@ export function installDom(opts?: {
   };
   Object.defineProperty(doc, "cookie", {
     get() {
+      cookies.reads += 1;
       return cookies.raw;
     },
     set(v: string) {
@@ -93,4 +95,15 @@ export function installDom(opts?: {
       globalThis.history = prev.history;
     },
   };
+}
+
+/** A `history` whose calls move `location`, as a browser's do. */
+export function installHistory(onUrl: (url: string) => void = () => {}): void {
+  const move = (_state: unknown, _title: string, url?: string | URL | null) => {
+    if (url == null) return;
+    onUrl(String(url));
+    const at = globalThis.location as unknown as URL;
+    at.href = new URL(String(url), at.href).href;
+  };
+  globalThis.history = { pushState: move, replaceState: move } as History;
 }

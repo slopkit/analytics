@@ -51,7 +51,9 @@ export function clientInfo(
 }
 
 // The client cannot vouch for its own address, so these keys are always
-// replaced with what the collector saw.
+// replaced with what the collector saw. An event from the web SDK's cookieless
+// mode carries `cookieless: true` and gets no address. The marker stays in the
+// stored context, so an upstream collector does not stamp a relayed copy either.
 export function stampContext(context: unknown, info: ClientInfo): Record<string, unknown> {
   const base =
     context && typeof context === "object" && !Array.isArray(context)
@@ -59,5 +61,6 @@ export function stampContext(context: unknown, info: ClientInfo): Record<string,
       : {};
   delete base.ip;
   delete base.country;
-  return { ...base, ...info };
+  const { ip, ...rest } = info;
+  return { ...base, ...(ip && base.cookieless !== true ? { ip } : {}), ...rest };
 }

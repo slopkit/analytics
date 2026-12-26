@@ -93,6 +93,8 @@ describe("web identity", () => {
     await a.flush();
     a.close();
     expect(eventBody(bodies).batch[0].context).toMatchObject({ anonymousIdScope: "page" });
+    // Blocked cookies are not cookieless mode: the collector still stamps the address.
+    expect(eventBody(bodies).batch[0].context).not.toHaveProperty("cookieless");
     expect(metricBody(bodies).metrics[0].attributes).toMatchObject({
       anonymousIdScope: "page",
     });

@@ -138,6 +138,36 @@ init({ writeKey: "write-key", host: "https://analytics.example", instruments: { 
 The keys are `page`, `vitals`, `navigation`, `scroll`, `engagement`, `forms`,
 `errors` and `clicks`.
 
+### Without cookies
+
+By default the package keeps an anonymous id, the session start and the
+identified user in first-party cookies (`sk_anonymous_id`, `sk_session_started`,
+`sk_user_id`). Pass `cookies: false` to keep them in memory instead:
+
+```html
+<script>
+  slopkit.init({ writeKey: "write-key", cookies: false });
+</script>
+```
+
+The package then reads and writes no cookies and no other browser storage,
+including on `identify`. The ids last until the next full page load: client-side
+navigations keep them, and a reload, a new tab or a return visit gets a new
+anonymous id. Events and metrics carry `anonymousIdScope: "page"`, so counts of
+distinct anonymous ids are counts of page loads, not visitors. Call `identify`
+again after each load if you need `userId`.
+
+Events also carry `context.cookieless: true`. The collector does not store the
+visitor's IP address (`context.ip`) for them, locally or in the relay outbox; it
+still stores the country when `COLLECTOR_COUNTRY_HEADER` is set, and the ingest
+rate limit still counts requests per address in memory. This needs a collector
+that knows the marker: an older one accepts the events and stores the address.
+Page URLs, referrers, the user agent and the text of clicked elements are
+recorded as usual, so turn off `clicks` if that text can name a person.
+
+Cookies from an earlier version or setting are ignored, not deleted. They expire
+on their own, `sk_anonymous_id` and `sk_user_id` a year after they were written.
+
 Install from the GitLab npm registry (`slopkit/analytics`):
 
 ```

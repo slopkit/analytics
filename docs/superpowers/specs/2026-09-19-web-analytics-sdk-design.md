@@ -129,7 +129,7 @@ Do not copy user agent, screen, UTMs, title, or full URL onto metrics.
 
 ### Page
 
-`events.page()` on first load and on SPA changes. Wrap `history.pushState` and `history.replaceState`. Listen to `popstate` and `hashchange`.
+`events.page()` on first load and on SPA changes. Wrap `history.pushState` and `history.replaceState`. Listen to `popstate` and `hashchange`. A call or event that leaves the address as it was sends nothing: routers use `replaceState` to save the scroll position.
 
 Properties: `path`, `title`, `url`, `referrer`, `search`.
 
