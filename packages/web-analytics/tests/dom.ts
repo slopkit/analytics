@@ -9,6 +9,8 @@ export function installDom(opts?: {
 }): {
   cookies: CookieJar;
   dispatchDocument(type: string, event: Event): void;
+  dispatchWindow(type: string, event: Event): void;
+  hide(type: "visibilitychange" | "pagehide"): Promise<void>;
   uninstall(): void;
 } {
   const cookies: CookieJar = {
@@ -18,6 +20,7 @@ export function installDom(opts?: {
     reads: 0,
   };
   const documentListeners = new Map<string, Set<Listener>>();
+  const windowListeners = new Map<string, Set<Listener>>();
   const url = new URL(opts?.href ?? "https://app.example/pricing?utm_source=news");
   const prev = {
     document: globalThis.document,
@@ -69,8 +72,14 @@ export function installDom(opts?: {
   } as Navigator;
   globalThis.window = {
     screen: { width: 1440, height: 900, devicePixelRatio: 2 },
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type: string, listener: Listener) {
+      let listeners = windowListeners.get(type);
+      if (!listeners) windowListeners.set(type, (listeners = new Set()));
+      listeners.add(listener);
+    },
+    removeEventListener(type: string, listener: Listener) {
+      windowListeners.get(type)?.delete(listener);
+    },
     devicePixelRatio: 2,
   } as unknown as Window;
   if (!globalThis.history) {
@@ -86,6 +95,23 @@ export function installDom(opts?: {
         if (typeof listener === "function") listener.call(doc, event);
         else listener.handleEvent(event);
       }
+    },
+    dispatchWindow(type: string, event: Event) {
+      for (const listener of windowListeners.get(type) ?? []) {
+        if (typeof listener === "function") listener.call(globalThis.window, event);
+        else listener.handleEvent(event);
+      }
+    },
+    /** Hides the tab. As in a browser, microtasks run after each listener. */
+    async hide(type) {
+      const pagehide = type === "pagehide";
+      if (!pagehide) doc.visibilityState = "hidden";
+      const listeners = (pagehide ? windowListeners : documentListeners).get(type) ?? [];
+      for (const listener of [...listeners]) {
+        (listener as (event: Event) => void)(new Event(type));
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+      }
+      doc.visibilityState = "visible";
     },
     uninstall() {
       globalThis.document = prev.document;

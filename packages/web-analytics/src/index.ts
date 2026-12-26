@@ -2,7 +2,7 @@ import { createAnalytics } from "@slopkit/analytics";
 import { decorate } from "./client";
 import { captureScriptOrigin, resetScriptOrigin, resolveHost } from "./host";
 import { createIdentity } from "./identity";
-import { bindPage, pageStartedAtMs } from "./instrument/page";
+import { bindPage, pageStartedAtMs, type PageBinding } from "./instrument/page";
 import { bindVitals } from "./instrument/vitals";
 import { bindNavigation } from "./instrument/navigation";
 import { bindScroll } from "./instrument/scroll";
@@ -55,6 +55,20 @@ export type WebInitOptions = {
 
 const off = () => {};
 
+/** Runs `onHide` when the tab is hidden or left. */
+function bindHide(onHide: () => void): () => void {
+  if (typeof document === "undefined" || typeof window === "undefined") return off;
+  const onVisibilityChange = () => {
+    if (document.visibilityState === "hidden") onHide();
+  };
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  window.addEventListener("pagehide", onHide);
+  return () => {
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+    window.removeEventListener("pagehide", onHide);
+  };
+}
+
 let current: ReturnType<typeof createAnalytics> | undefined;
 
 export function resetWebAnalyticsForTests(): void {
@@ -72,6 +86,10 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
   const host = resolveHost(opts.host);
   const identity = createIdentity({ cookies: opts.cookies });
   identity.touchSession();
+  let page: PageBinding = { settle: off, unbind: off };
+  // Bound before createAnalytics binds the same events to send the queue:
+  // listeners run in that order, so a waiting page is still in time.
+  const unbindHide = bindHide(() => page.settle());
   current = decorate(createAnalytics({
     host,
     writeKey: opts.writeKey,
@@ -82,13 +100,13 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
   const client = current;
   let resetScroll = () => {};
   let resetEngagement = () => {};
-  const unbindPage = on("page")
-    ? bindPage(client, () => {
-        identity.touchSession();
-        resetScroll();
-        resetEngagement();
-      })
-    : off;
+  if (on("page")) {
+    page = bindPage(client, identity.eventContext, () => {
+      identity.touchSession();
+      resetScroll();
+      resetEngagement();
+    });
+  }
   const unbindVitals = on("vitals") ? bindVitals(client) : off;
   const unbindNavigation = on("navigation") ? bindNavigation(client) : off;
   const unbindScroll = on("scroll")
@@ -104,10 +122,16 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
   const unbindForms = on("forms") ? bindForms(client) : off;
   const unbindErrors = on("errors") ? bindErrors(client) : off;
   const unbindClicks = on("clicks") ? bindClicks(client, identity) : off;
+  const innerFlush = current.flush;
+  current.flush = () => {
+    page.settle();
+    return innerFlush();
+  };
   const innerClose = current.close;
   current.close = () => {
     if (current !== client) return;
-    unbindPage();
+    page.unbind();
+    unbindHide();
     unbindVitals();
     unbindNavigation();
     unbindScroll();
@@ -115,6 +139,8 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
     unbindForms();
     unbindErrors();
     unbindClicks();
+    // Closing stops the timer that would send the page just settled.
+    void innerFlush().catch(off);
     innerClose();
     current = undefined;
   };

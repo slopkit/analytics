@@ -122,7 +122,10 @@ export function createAnalytics(opts: AnalyticsOptions) {
     timer = setInterval(flushQuiet, flushIntervalMs);
     (timer as { unref?: () => void }).unref?.();
   }
-  const unbindPage = bindPageLifecycle(flushQuiet);
+  // The page may be gone before a flush in flight ends, so do not wait for it.
+  const unbindPage = bindPageLifecycle(() => {
+    void flushOnce().catch(() => {});
+  });
 
   function close() {
     if (timer) clearInterval(timer);
