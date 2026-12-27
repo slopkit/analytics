@@ -7,7 +7,7 @@
 # CI_JOB_TOKEN.
 set -euo pipefail
 
-node_ver=22.19.0
+node_ver=26.15.1
 node_dir="${HOME}/.node-publish/${node_ver}"
 if [ ! -x "${node_dir}/bin/npm" ]; then
   mkdir -p "$(dirname "$node_dir")"
