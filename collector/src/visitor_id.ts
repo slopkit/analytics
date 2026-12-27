@@ -8,6 +8,21 @@ const SALT_BYTES = 32;
 /** How often to check for a new day, so a quiet collector drops its salt too. */
 export const SALT_CHECK_MS = 60_000;
 
+export function defaultSaltPath(duckdbPath: string): string | undefined {
+  return duckdbPath === ":memory:" ? undefined : `${duckdbPath}.salt`;
+}
+
+/**
+ * The salt of a collector whose COLLECTOR_SALT_PATH keeps it away from the
+ * database, for example off a volume that is backed up. A file left at the
+ * default path from before that setting is deleted.
+ */
+export function openSalt(cfg: { duckdbPath: string; saltPath: string | undefined }): DailySalt {
+  const beside = defaultSaltPath(cfg.duckdbPath);
+  if (beside && beside !== cfg.saltPath) rmSync(beside, { force: true });
+  return new DailySalt(cfg.saltPath);
+}
+
 /**
  * The secret behind the daily visitor ids: random, replaced when the UTC day
  * changes, and never written to DuckDB, which panels and the relay read. With

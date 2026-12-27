@@ -158,8 +158,10 @@ The daily visitor id is an HMAC-SHA-256 of the instance, IP address and
 `user-agent` header, keyed with a random salt. The salt changes at midnight UTC
 and the old one is deleted. It is kept in `<COLLECTOR_DUCKDB_PATH>.salt`, readable
 only by the collector's user, so a restart keeps the day's ids. Whoever has a
-day's salt can find the addresses behind that day's ids by trying them all: leave
-the file out of backups.
+day's salt can find the addresses behind that day's ids by trying them all, so
+keep it out of backups. If the database's volume is backed up, set
+`COLLECTOR_SALT_PATH` to a file outside it. If that file does not survive a
+restart, visitors seen earlier that day count again.
 
 What to expect from the counts:
 

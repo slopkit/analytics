@@ -30,7 +30,7 @@ import { ensureInstanceSchema } from "./schemas.ts";
 import { readSdkJs } from "./sdk_js.ts";
 import { parseOtlpProfiles } from "./otlp_profiles.ts";
 import { parseEvent, validateBodySize, type EventRow } from "./validate.ts";
-import { DailySalt, isCookieless, stampEvent, stampMetric, visitorId } from "./visitor_id.ts";
+import { type DailySalt, isCookieless, openSalt, stampEvent, stampMetric, visitorId } from "./visitor_id.ts";
 
 const TYPE_BY_PATH: Record<string, string> = {
   "/v1/track": "track",
@@ -81,9 +81,7 @@ export function startCollectorHttp(
     instance: string,
   ) => Promise<void> = ensureInstanceSchema,
   changes: ChangeLog = new ChangeLog(db.connection),
-  salt: DailySalt = new DailySalt(
-    cfg.duckdbPath === ":memory:" ? undefined : `${cfg.duckdbPath}.salt`,
-  ),
+  salt: DailySalt = openSalt(cfg),
 ): { url: string; stop(): Promise<void> } {
   const knownInstances = [
     ...new Set([

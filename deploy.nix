@@ -31,6 +31,10 @@
           COLLECTOR_HTTP_HOST = "0.0.0.0";
           COLLECTOR_HTTP_PORT = "80";
           COLLECTOR_DUCKDB_PATH = "/data/collector.duckdb";
+          # Not on /data: that volume is backed up off-site every night, and a
+          # backup would keep each day's salt for weeks. A new pod starts a new
+          # salt, so visitors seen earlier that day count again.
+          COLLECTOR_SALT_PATH = "/tmp/visitor.salt";
           COLLECTOR_QUACK_URI = "quack:0.0.0.0:9494";
           COLLECTOR_QUACK_PROXY = "0";
           COLLECTOR_CLIENT_IP_HEADER = "cf-connecting-ip";
