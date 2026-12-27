@@ -1,4 +1,4 @@
-import { assertInstanceName } from "./instance";
+import { assertInstanceName } from "./instance.ts";
 
 export type PanelConfig = {
   instance: string;

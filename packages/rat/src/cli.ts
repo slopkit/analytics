@@ -1,11 +1,11 @@
 #!/usr/bin/env bun
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { startCollector } from "../../../collector/src/serve";
-import { collectorEnv, panelEnv } from "./env";
-import { initRepo } from "./init";
-import { productRoot } from "./paths";
-import { commandPath, createCliTelemetry, shouldSkip } from "../../analytics/src/cli";
+import { startCollector } from "../../../collector/src/serve.ts";
+import { collectorEnv, panelEnv } from "./env.ts";
+import { initRepo } from "./init.ts";
+import { productRoot } from "./paths.ts";
+import { commandPath, createCliTelemetry, shouldSkip } from "../../analytics/src/cli.ts";
 import pkg from "../package.json";
 
 /** Public write key of the hosted SlopKit collector (instance `slopkit`). */

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { PanelState } from "../src/http";
-import { startPanelHttp } from "../src/http";
+import type { PanelState } from "../src/http.ts";
+import { startPanelHttp } from "../src/http.ts";
 
 describe("panel HTTP boot", () => {
   test("serves /health before the UI is ready", async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { attachCollector, quackUriWithToken } from "../src/db";
+import { attachCollector, quackUriWithToken } from "../src/db.ts";
 
 describe("quackUriWithToken", () => {
   test("adds an encoded token query parameter", () => {

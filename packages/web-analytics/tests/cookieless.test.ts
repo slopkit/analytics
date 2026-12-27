@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { createIdentity } from "../src/identity";
-import { init, resetWebAnalyticsForTests } from "../src/index";
-import { installDom } from "./dom";
+import { createIdentity } from "../src/identity.ts";
+import { init, resetWebAnalyticsForTests } from "../src/index.ts";
+import { installDom } from "./dom.ts";
 
 const STORAGE = ["localStorage", "sessionStorage", "indexedDB", "caches", "cookieStore"];
 const EARLIER_COOKIES = "sk_anonymous_id=earlier; sk_user_id=earlier-user; sk_session_started=1";
@@ -51,7 +51,7 @@ beforeEach(() => {
       (globalThis.location as unknown as URL).href = new URL(String(url), location.href).href;
     },
     replaceState() {},
-  } as History;
+  } as unknown as History;
   trapStorage();
 });
 

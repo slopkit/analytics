@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { runRat } from "../src/cli";
+import { runRat } from "../src/cli.ts";
 
 describe("rat help", () => {
   test("prints the three commands", async () => {

@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { loadPanelConfig } from "../src/config";
-import { assertInstanceName, RESERVED_INSTANCES } from "../src/instance";
+import { loadPanelConfig } from "../src/config.ts";
+import { assertInstanceName, RESERVED_INSTANCES } from "../src/instance.ts";
 import {
   RESERVED_INSTANCES as COLLECTOR_RESERVED_INSTANCES,
-} from "../../collector/src/instance";
+} from "../../collector/src/instance.ts";
 
 describe("panel instance config", () => {
   test("defaults to the collector's local instance", () => {

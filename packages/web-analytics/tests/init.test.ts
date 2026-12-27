@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { captureScriptOrigin, init, resetWebAnalyticsForTests } from "../src/index";
-import { installDom } from "./dom";
+import { captureScriptOrigin, init, resetWebAnalyticsForTests } from "../src/index.ts";
+import { installDom } from "./dom.ts";
 
 afterEach(() => {
   resetWebAnalyticsForTests();

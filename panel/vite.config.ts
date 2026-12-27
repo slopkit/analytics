@@ -13,7 +13,7 @@ export default defineConfig(() => {
   const repo = process.env.PANEL_REPO_DIR ?? join(panelRoot, "../template");
   const systemDir = join(panelRoot, "system-pages");
   return {
-    appType: "custom",
+    appType: "custom" as const,
     build: {
       outDir: "dist",
       emptyOutDir: true,

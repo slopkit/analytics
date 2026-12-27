@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { join } from "node:path";
-import { compileRats, RAT_COMPILE_IDS, type RatCompileId } from "../packages/rat/src/compile";
+import { compileRats, RAT_COMPILE_IDS, type RatCompileId } from "../packages/rat/src/compile.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const outDir = process.argv.includes("--out")

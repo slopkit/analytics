@@ -1,5 +1,5 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { allowQuackSql, stripQuackSqlComments } from "./instance";
+import { allowQuackSql, stripQuackSqlComments } from "./instance.ts";
 
 export function quackNeedsRemoteBind(uri: string): boolean {
   const host = uri.replace(/^quack:/, "").split(":")[0] ?? "";

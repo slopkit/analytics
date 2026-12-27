@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { commandPath } from "../../analytics/src/cli";
-import { KNOWN_PATHS, telemetryArgs } from "../src/cli";
+import { commandPath } from "../../analytics/src/cli.ts";
+import { KNOWN_PATHS, telemetryArgs } from "../src/cli.ts";
 
 const cli = join(import.meta.dir, "../src/cli.ts");
 

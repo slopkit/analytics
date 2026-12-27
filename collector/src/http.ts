@@ -1,17 +1,18 @@
+import type { FetchLike } from "./fetch_like.ts";
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { Checkpointer, describeQuackQueries, startCheckpointRetry } from "./checkpoint";
-import { ChangeLog, changeStreamResponse } from "./changes";
-import { clientInfo, stampContext, type ClientInfo } from "./client_info";
-import type { CollectorConfig } from "./config";
-import type { CollectorDb } from "./db";
-import { notifyInstancePanels } from "./notify";
-import { parseOtlpLogs, parseOtlpMetrics, parseOtlpTraces } from "./otel";
+import { Checkpointer, describeQuackQueries, startCheckpointRetry } from "./checkpoint.ts";
+import { ChangeLog, changeStreamResponse } from "./changes.ts";
+import { clientInfo, stampContext, type ClientInfo } from "./client_info.ts";
+import type { CollectorConfig } from "./config.ts";
+import type { CollectorDb } from "./db.ts";
+import { notifyInstancePanels } from "./notify.ts";
+import { parseOtlpLogs, parseOtlpMetrics, parseOtlpTraces } from "./otel.ts";
 import {
   coverageFromLogRecord,
   parseNativeCoverage,
   parseProfiles,
   queryCoverage,
-} from "./coverage";
+} from "./coverage.ts";
 import {
   type CoverageRow,
   insertCoverage,
@@ -20,15 +21,15 @@ import {
   insertMetrics,
   insertProfiles,
   insertSpans,
-} from "./persist";
-import { parseThinMetrics } from "./metrics_fill";
-import { resolveInstance } from "./instance";
-import { proxyQuack, shouldProxyQuack, tokenFromQuackRequest } from "./quack";
-import { createRateLimiter } from "./ratelimit";
-import { ensureInstanceSchema } from "./schemas";
-import { readSdkJs } from "./sdk_js";
-import { parseOtlpProfiles } from "./otlp_profiles";
-import { parseEvent, validateBodySize } from "./validate";
+} from "./persist.ts";
+import { parseThinMetrics } from "./metrics_fill.ts";
+import { resolveInstance } from "./instance.ts";
+import { proxyQuack, shouldProxyQuack, tokenFromQuackRequest } from "./quack.ts";
+import { createRateLimiter } from "./ratelimit.ts";
+import { ensureInstanceSchema } from "./schemas.ts";
+import { readSdkJs } from "./sdk_js.ts";
+import { parseOtlpProfiles } from "./otlp_profiles.ts";
+import { parseEvent, validateBodySize } from "./validate.ts";
 
 const TYPE_BY_PATH: Record<string, string> = {
   "/v1/track": "track",
@@ -73,7 +74,7 @@ function tooMany(retryAfterSec: number): Response {
 export function startCollectorHttp(
   cfg: CollectorConfig,
   db: CollectorDb,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: FetchLike = fetch,
   ensureSchema: (
     connection: DuckDBConnection,
     instance: string,

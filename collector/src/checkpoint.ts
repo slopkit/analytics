@@ -43,11 +43,12 @@ export class Checkpointer {
   private readonly now: () => number;
   private readonly describeBlockers: (() => Promise<string>) | undefined;
 
-  constructor(
-    private readonly connection: DuckDBConnection,
-    private readonly walPath: string | undefined,
-    opts: CheckpointerOptions = {},
-  ) {
+  private readonly connection: DuckDBConnection;
+  private readonly walPath: string | undefined;
+
+  constructor(connection: DuckDBConnection, walPath: string | undefined, opts: CheckpointerOptions = {}) {
+    this.connection = connection;
+    this.walPath = walPath;
     this.warnAtBytes = opts.warnAtBytes ?? WARN_WAL_BYTES;
     this.warnAfterMs = opts.warnAfterMs ?? WARN_AFTER_MS;
     this.log = opts.log ?? ((m) => console.error(m));

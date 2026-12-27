@@ -1,9 +1,9 @@
-import { loadConfig } from "./config";
-import { applyOptOut, openCollectorDb } from "./db";
-import { startCollectorHttp } from "./http";
-import { startQuack } from "./quack";
-import { relayOnce } from "./relay";
-import { ensureInstanceSchema } from "./schemas";
+import { loadConfig } from "./config.ts";
+import { applyOptOut, openCollectorDb } from "./db.ts";
+import { startCollectorHttp } from "./http.ts";
+import { startQuack } from "./quack.ts";
+import { relayOnce } from "./relay.ts";
+import { ensureInstanceSchema } from "./schemas.ts";
 
 /**
  * Answers while the database opens: `/health` is 200 so the liveness probe

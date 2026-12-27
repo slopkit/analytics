@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildImportMap, uiFileUrl } from "../src/importmap";
+import { buildImportMap, uiFileUrl } from "../src/importmap.ts";
 
 describe("buildImportMap", () => {
   test("maps entry names to relative module URLs and lists css", () => {

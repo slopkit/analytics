@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadConfig } from "../src/config";
-import { applyOptOut, openCollectorDb } from "../src/db";
-import { startCollectorHttp } from "../src/http";
+import { loadConfig } from "../src/config.ts";
+import { applyOptOut, openCollectorDb } from "../src/db.ts";
+import { startCollectorHttp } from "../src/http.ts";
 
 async function ingestWithPanel(
   fetchImpl: typeof fetch,

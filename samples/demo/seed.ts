@@ -1,3 +1,5 @@
+export {};
+
 const HOST = process.env.COLLECTOR_URL ?? "http://127.0.0.1:7410";
 const NOTIFY = process.env.PANEL_NOTIFY_URL ?? "http://127.0.0.1:7411/internal/notify";
 const INTERNAL_TOKEN = process.env.PANEL_INTERNAL_TOKEN ?? "panel-token";

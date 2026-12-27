@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createRateLimiter } from "../src/ratelimit";
+import { createRateLimiter } from "../src/ratelimit.ts";
 
 describe("rate limiter", () => {
   test("allows the burst then rejects with a retry delay", () => {

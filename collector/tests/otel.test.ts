@@ -1,6 +1,6 @@
-import { describe, expect, test } from "bun:test";
-import { parseOtlpLogs, parseOtlpMetrics, parseOtlpTraces } from "../src/otel";
-import { DEFAULT_HISTOGRAM_BOUNDS } from "../src/metrics_fill";
+import { expect, test } from "bun:test";
+import { parseOtlpLogs, parseOtlpMetrics, parseOtlpTraces } from "../src/otel.ts";
+import { DEFAULT_HISTOGRAM_BOUNDS } from "../src/metrics_fill.ts";
 
 const now = new Date("2026-09-13T20:00:00.000Z");
 

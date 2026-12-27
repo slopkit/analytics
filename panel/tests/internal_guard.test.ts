@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { internalRequestAuthorized, isInternalPath } from "../src/internal_guard";
+import { internalRequestAuthorized, isInternalPath } from "../src/internal_guard.ts";
 
 function request(path: string, token?: string): Request {
   const headers = token === undefined ? undefined : { "X-Internal-Token": token };

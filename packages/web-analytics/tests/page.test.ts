@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { init, pageStartedAtMs, resetWebAnalyticsForTests } from "../src/index";
-import { installDom, installHistory } from "./dom";
+import { init, pageStartedAtMs, resetWebAnalyticsForTests } from "../src/index.ts";
+import { installDom, installHistory } from "./dom.ts";
 
 afterEach(() => resetWebAnalyticsForTests());
 
@@ -37,7 +37,7 @@ describe("page instrumentation", () => {
 
   test("second init does not send a second automatic page", async () => {
     const dom = installDom();
-    globalThis.history = { pushState() {}, replaceState() {} } as History;
+    globalThis.history = { pushState() {}, replaceState() {} } as unknown as History;
     let pages = 0;
     const opts = {
       writeKey: "wk",
@@ -162,7 +162,7 @@ describe("page instrumentation", () => {
       pages.length = 0;
       return a;
     }
-    const titles = () => pages.map((p) => [p.properties.path, p.properties.title]);
+    const titles = (): unknown[][] => pages.map((p) => [p.properties.path, p.properties.title]);
 
     /** Back and forward move the address before the router renders. */
     function traverse(url: string) {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { allowQuackSql } from "../src/instance";
+import { allowQuackSql } from "../src/instance.ts";
 
 const known = ["roast", "hurl", "root"];
 

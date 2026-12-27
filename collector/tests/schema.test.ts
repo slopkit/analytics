@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { withTempDb } from "./helpers";
+import { withTempDb } from "./helpers.ts";
 
 describe("collector schema", () => {
   test("semi-structured columns are VARIANT", async () => {

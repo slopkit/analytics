@@ -1,9 +1,9 @@
 import { MDXProvider } from "@mdx-js/react";
 import { useContext, useEffect, useState, type ComponentType, type ReactNode } from "react";
-import { resolvePageSrc } from "../../page_map";
-import { IncludeDepth } from "../nav";
-import { usePages } from "../page_loaders";
-import { ErrorBoundary } from "./ErrorBoundary";
+import { resolvePageSrc } from "../../page_map.ts";
+import { IncludeDepth } from "../nav.ts";
+import { usePages } from "../page_loaders.ts";
+import { ErrorBoundary } from "./ErrorBoundary.tsx";
 
 export function Page(props: { src: string; components?: Record<string, ComponentType> }) {
   const depth = useContext(IncludeDepth);

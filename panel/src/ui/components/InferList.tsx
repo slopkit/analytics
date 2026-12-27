@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { withErrorBoundary } from "./ErrorBoundary";
+import { withErrorBoundary } from "./ErrorBoundary.tsx";
 
 type InferField = {
   key: string;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { startCollector } from "./helpers";
+import { startCollector } from "./helpers.ts";
 
 describe("collector sdk.js", () => {
   test("GET /sdk.js is public javascript without CORS", async () => {

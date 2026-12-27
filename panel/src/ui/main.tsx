@@ -1,9 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { manifest, pages } from "virtual:pages";
-import { applyTheme, themeFromStorage } from "../theme";
-import { App } from "./App";
-import { ErrorBoundary } from "./components/ErrorBoundary";
+import { applyTheme, themeFromStorage } from "../theme.ts";
+import { App } from "./App.tsx";
+import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
 import "./styles.css";
 
 applyTheme(

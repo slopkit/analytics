@@ -1,16 +1,28 @@
 {
   "name": "product-analytics",
   "private": true,
-  "workspaces": ["collector", "panel", "packages/analytics", "packages/rat", "packages/web-analytics"],
+  "workspaces": [
+    "collector",
+    "panel",
+    "packages/analytics",
+    "packages/rat",
+    "packages/web-analytics"
+  ],
   "scripts": {
+    "check": "tsc && oxlint",
     "test": "DO_NOT_TRACK=1 bash scripts/with-libstdcxx bun test",
     "collector": "bash scripts/with-libstdcxx bun run collector/src/main.ts",
     "panel": "bash scripts/with-libstdcxx bun run panel/src/main.ts",
     "panel:dev": "PANEL_DEV=1 bash scripts/with-libstdcxx bun run panel/src/main.ts",
     "panel:preview": "bun run panel/src/preview.ts",
     "seed": "bun run samples/demo/seed.ts",
-    "build:sdk": "bun run --filter @slopkit/analytics build && bun run --filter @slopkit/web-analytics build",
+    "build:sdk": "bun build packages/web-analytics/src/iife.ts --outfile packages/web-analytics/dist/sdk.js --conditions bun --target=browser --format=iife --quiet",
     "compile:collector": "bun run ./scripts/compile-collector.ts",
     "compile:rat": "bun run ./scripts/compile-rat.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "oxlint": "^1.99.0",
+    "typescript": "^7.1.2"
   }
 }

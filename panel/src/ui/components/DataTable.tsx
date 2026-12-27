@@ -1,5 +1,5 @@
-import { withErrorBoundary } from "./ErrorBoundary";
-import { useCache } from "./useCache";
+import { withErrorBoundary } from "./ErrorBoundary.tsx";
+import { useCache } from "./useCache.ts";
 
 function DataTableView(props: {
   query: string;

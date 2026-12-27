@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { startCollector } from "../../../collector/tests/helpers";
-import { createAnalytics } from "../src/index";
+import { startCollector } from "../../../collector/tests/helpers.ts";
+import { createAnalytics } from "../src/index.ts";
 
 describe("analytics against a collector", () => {
   test("flush writes a track and a metric", async () => {

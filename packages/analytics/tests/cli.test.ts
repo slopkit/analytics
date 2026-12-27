@@ -2,14 +2,15 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { commandPath, createCliTelemetry, parseEnabled, shouldSkip } from "../src/cli";
+import { commandPath, createCliTelemetry, parseEnabled, shouldSkip } from "../src/cli.ts";
+import type { FetchLike } from "../src/types.ts";
 
 const dirs: string[] = [];
 afterAll(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
 
-function telemetry(fetchImpl?: typeof fetch) {
+function telemetry(fetchImpl?: FetchLike) {
   const dir = mkdtempSync(join(tmpdir(), "sa-cli-"));
   dirs.push(dir);
   const lines: string[] = [];

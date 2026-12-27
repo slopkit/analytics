@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { loadConfig } from "../src/config";
+import { loadConfig } from "../src/config.ts";
 import {
   quackHttpOrigin,
   quackServeSql,
   shouldProxyQuack,
   tokenFromQuackRequest,
-} from "../src/quack";
-import { startCollector } from "./helpers";
+} from "../src/quack.ts";
+import { startCollector } from "./helpers.ts";
 
 describe("collector quack config", () => {
   test("defaults to localhost Quack without HTTP proxy", () => {

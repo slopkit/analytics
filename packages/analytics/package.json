@@ -5,22 +5,23 @@
   "type": "module",
   "license": "EUPL-1.2",
   "files": [
-    "dist"
+    "dist",
+    "src"
   ],
   "exports": {
     ".": {
+      "bun": "./src/index.ts",
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
     "./cli": {
+      "bun": "./src/cli.ts",
       "types": "./dist/cli.d.ts",
-      "import": "./dist/cli.js",
       "default": "./dist/cli.js"
     }
   },
   "scripts": {
-    "build": "rm -rf dist && bun build src/index.ts src/cli.ts --outdir dist --target=node --format=esm --splitting --quiet && bun x tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
     "prepack": "bun run build"
   },
   "engines": {
@@ -31,7 +32,6 @@
     "registry": "https://gitlab.techtailors.net/api/v4/projects/slopkit%2Fanalytics/packages/npm/"
   },
   "devDependencies": {
-    "@types/node": "^22",
-    "typescript": "^5.9.2"
+    "@types/node": "^22"
   }
 }

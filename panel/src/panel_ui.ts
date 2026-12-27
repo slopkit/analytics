@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
-import { type UiImportMap, uiFileUrl } from "./importmap";
+import { type UiImportMap, uiFileUrl } from "./importmap.ts";
 
 const MIME: Record<string, string> = {
   ".css": "text/css; charset=utf-8",

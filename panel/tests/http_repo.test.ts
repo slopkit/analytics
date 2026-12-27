@@ -3,10 +3,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { PanelConfig } from "../src/config";
-import { openPanelDb } from "../src/db";
-import { ensurePanelRepo, type RepoStatus } from "../src/git";
-import { startPanelHttp, type PanelState } from "../src/http";
+import type { PanelConfig } from "../src/config.ts";
+import { openPanelDb } from "../src/db.ts";
+import { ensurePanelRepo, type RepoStatus } from "../src/git.ts";
+import { startPanelHttp, type PanelState } from "../src/http.ts";
 
 function git(args: string[], cwd: string) {
   const result = Bun.spawnSync(["git", ...args], {

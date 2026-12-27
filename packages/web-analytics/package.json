@@ -4,27 +4,29 @@
   "description": "Browser analytics that wraps @slopkit/analytics",
   "type": "module",
   "license": "EUPL-1.2",
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "src"
+  ],
   "exports": {
     ".": {
+      "bun": "./src/index.ts",
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
       "default": "./dist/index.js"
     }
   },
   "scripts": {
-    "build": "rm -rf dist && bun build src/index.ts --outfile dist/index.js --target=browser --format=esm --quiet && bun build src/iife.ts --outfile dist/sdk.js --target=browser --format=iife --quiet && bun x tsc -p tsconfig.json",
+    "build": "bun build src/index.ts --outfile dist/index.js --conditions bun --target=browser --format=esm --quiet && bun run --cwd ../.. build:sdk && tsc -p tsconfig.build.json",
     "prepack": "bun run build"
   },
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "publishConfig": {
     "access": "public",
     "registry": "https://gitlab.techtailors.net/api/v4/projects/slopkit%2Fanalytics/packages/npm/"
   },
   "dependencies": {
     "@slopkit/analytics": "workspace:*"
-  },
-  "devDependencies": {
-    "typescript": "^5.9.2"
   }
 }

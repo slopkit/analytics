@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { hrefFromTreePath, treePathFromReportRoute } from "../src/ui/tree_theme";
+import { hrefFromTreePath, treePathFromReportRoute } from "../src/ui/tree_theme.ts";
 
 test("tree files keep the mdx suffix so report icons resolve", () => {
   expect(hrefFromTreePath("kpis.mdx")).toBe("/p/kpis");

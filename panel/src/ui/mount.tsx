@@ -1,9 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { applyTheme, themeFromStorage } from "../theme";
-import { App } from "./App";
-import { ErrorBoundary } from "./components/ErrorBoundary";
-import type { PanelPages } from "./page_loaders";
+import { applyTheme, themeFromStorage } from "../theme.ts";
+import { App } from "./App.tsx";
+import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
+import type { PanelPages } from "./page_loaders.ts";
 import "./styles.css";
 
 export function mount(el: Element | null, ctx: PanelPages) {

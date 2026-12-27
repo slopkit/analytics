@@ -1,4 +1,4 @@
-import { nextTheme, type Theme } from "../../theme";
+import { nextTheme, type Theme } from "../../theme.ts";
 
 export function ThemeSwitch({ theme, onChange }: { theme: Theme; onChange: (theme: Theme) => void }) {
   const next = nextTheme(theme);

@@ -1,5 +1,5 @@
-import { newMessageId } from "./ids";
-import type { ProfileRow } from "./persist";
+import { newMessageId } from "./ids.ts";
+import type { ProfileRow } from "./persist.ts";
 
 type Bad = { ok: false; error: string };
 type Json = Record<string, unknown>;

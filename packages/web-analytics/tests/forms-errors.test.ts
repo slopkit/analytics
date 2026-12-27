@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { init, resetWebAnalyticsForTests } from "../src";
-import { installDom } from "./dom";
+import { init, resetWebAnalyticsForTests } from "../src/index.ts";
+import { installDom } from "./dom.ts";
 
 type Listener = (event: unknown) => void;
 

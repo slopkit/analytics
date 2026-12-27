@@ -1,6 +1,6 @@
-import { newMessageId, spanMessageId } from "./ids";
-import { fillAggregates, type MetricRow } from "./metrics_fill";
-import type { LogRow, SpanRow } from "./persist";
+import { newMessageId, spanMessageId } from "./ids.ts";
+import { fillAggregates, type MetricRow } from "./metrics_fill.ts";
+import type { LogRow, SpanRow } from "./persist.ts";
 
 function nanoToDate(n: unknown): Date {
   const v = Number(n);

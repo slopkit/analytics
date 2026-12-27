@@ -1,6 +1,6 @@
 import { existsSync, unlinkSync } from "node:fs";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { assertInstanceName } from "./instance";
+import { assertInstanceName } from "./instance.ts";
 
 export type PanelDb = {
   connection: DuckDBConnection;

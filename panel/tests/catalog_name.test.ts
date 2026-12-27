@@ -1,5 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import { decodeCatalogStem, encodeCatalogStem, viewName } from "../src/catalog_name";
+import { expect, test } from "bun:test";
+import { decodeCatalogStem, encodeCatalogStem, viewName } from "../src/catalog_name.ts";
 
 test("Signed Up keeps the space", () => {
   expect(encodeCatalogStem("Signed Up")).toBe("Signed Up");

@@ -1,13 +1,14 @@
+import type { FetchLike } from "./fetch_like.ts";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { metricsIngestUrl, parseOnceInput } from "./once-input";
+import { metricsIngestUrl, parseOnceInput } from "./once-input.ts";
 
 export { metricsIngestUrl, parseOnceInput };
-export type { OnceEvent, OnceMetric } from "./once-input";
+export type { OnceEvent, OnceMetric } from "./once-input.ts";
 
 export async function runOnce(opts: {
   stdin: string;
   env: Record<string, string | undefined>;
-  fetchImpl?: typeof fetch;
+  fetchImpl?: FetchLike;
 }): Promise<void> {
   const { event, metrics } = parseOnceInput(opts.stdin);
   const dbPath = opts.env.COLLECTOR_ANALYTICS_DB_PATH;

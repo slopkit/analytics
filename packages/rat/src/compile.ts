@@ -5,7 +5,7 @@ import {
   COLLECTOR_COMPILE_IDS,
   collectorBindingDir,
   collectorRuntimeFiles,
-} from "../../../collector/src/compile";
+} from "../../../collector/src/compile.ts";
 
 export type RatCompileId = CollectorCompileId;
 

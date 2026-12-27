@@ -1,5 +1,5 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { assertInstanceName } from "./instance";
+import { assertInstanceName } from "./instance.ts";
 
 const TABLES = [
   "events",

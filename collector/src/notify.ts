@@ -1,3 +1,5 @@
+import type { FetchLike } from "./fetch_like.ts";
+
 /** How long one panel notify may take before it is abandoned. */
 export const NOTIFY_TIMEOUT_MS = 2_000;
 
@@ -15,7 +17,7 @@ const failing = new Set<string>();
 export async function notifyInstancePanels(
   urls: Map<string, string>,
   instance: string,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: FetchLike = fetch,
   opts: {
     timeoutMs?: number;
     log?: (message: string) => void;

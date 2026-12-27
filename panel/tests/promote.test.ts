@@ -4,14 +4,14 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { openCollectorDb } from "../../collector/src/db";
-import { ensureInstanceSchema } from "../../collector/src/schemas";
-import { applyCatalogViews, loadCatalog } from "../src/catalog";
-import { viewName } from "../src/catalog_name";
-import type { PanelConfig } from "../src/config";
-import { bindInstanceCatalog, openPanelDb } from "../src/db";
-import { startPanelHttp, type PanelState } from "../src/http";
-import { promoteEvent, structBody, structFields } from "../src/infer";
+import { openCollectorDb } from "../../collector/src/db.ts";
+import { ensureInstanceSchema } from "../../collector/src/schemas.ts";
+import { applyCatalogViews, loadCatalog } from "../src/catalog.ts";
+import { viewName } from "../src/catalog_name.ts";
+import type { PanelConfig } from "../src/config.ts";
+import { bindInstanceCatalog, openPanelDb } from "../src/db.ts";
+import { startPanelHttp, type PanelState } from "../src/http.ts";
+import { promoteEvent, structBody, structFields } from "../src/infer.ts";
 
 const fixtures = join(import.meta.dir, "fixtures", "catalog", "events");
 
@@ -267,7 +267,7 @@ describe("POST /api/promote", () => {
       entries: [],
     } as unknown as PanelState;
     const http = startPanelHttp(
-      { httpHost: "127.0.0.1", httpPort: 0 },
+      { httpHost: "127.0.0.1", httpPort: 0, internalToken: "" },
       Promise.resolve({ state, ui: { dist: "/tmp/missing-panel-dist" } }),
     );
     try {
@@ -321,7 +321,7 @@ describe("POST /api/promote", () => {
       entries: [],
     } as unknown as PanelState;
     const http = startPanelHttp(
-      { httpHost: "127.0.0.1", httpPort: 0 },
+      { httpHost: "127.0.0.1", httpPort: 0, internalToken: "" },
       Promise.resolve({ state, ui: { dist: "/tmp/missing-panel-dist" } }),
     );
     try {
@@ -378,10 +378,11 @@ describe("POST /api/promote", () => {
       maxRows: 500_000,
       httpHost: "127.0.0.1",
       httpPort: 0,
+      internalToken: "",
     } satisfies PanelConfig;
     const state: PanelState = { cfg, db: panel, panelCatalog, entries: [] };
     const http = startPanelHttp(
-      { httpHost: "127.0.0.1", httpPort: 0 },
+      { httpHost: "127.0.0.1", httpPort: 0, internalToken: "" },
       Promise.resolve({ state, ui: { dist: "/tmp/missing-panel-dist" } }),
     );
     try {

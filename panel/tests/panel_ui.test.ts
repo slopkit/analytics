@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadImportMap, resolvePanelUiRoot, servePanelUi, syncPanelUi } from "../src/panel_ui";
+import { loadImportMap, resolvePanelUiRoot, servePanelUi, syncPanelUi } from "../src/panel_ui.ts";
 
 describe("servePanelUi", () => {
   test("serves a hashed file from the vendor tree", async () => {

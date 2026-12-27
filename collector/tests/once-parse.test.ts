@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { metricsIngestUrl, parseOnceInput } from "../src/once-input";
+import { metricsIngestUrl, parseOnceInput } from "../src/once-input.ts";
 
 describe("once input", () => {
   test("reads a bare event for compatibility", () => {

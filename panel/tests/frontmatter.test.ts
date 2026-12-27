@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { parseFrontmatter } from "../src/frontmatter";
+import { parseFrontmatter } from "../src/frontmatter.ts";
 
 test("reads title and strips the fence", () => {
   const parsed = parseFrontmatter("---\ntitle: KPIs\n---\n\n# Body\n");

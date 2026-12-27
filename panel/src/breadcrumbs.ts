@@ -1,4 +1,4 @@
-import { pageLabel } from "./page_map";
+import { pageLabel } from "./page_map.ts";
 
 export type Crumb = { href: string; label: string };
 

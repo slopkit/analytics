@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openCollectorDb } from "../../collector/src/db";
-import { ensureInstanceSchema } from "../../collector/src/schemas";
-import { bindInstanceCatalog, openPanelDb } from "../src/db";
+import { openCollectorDb } from "../../collector/src/db.ts";
+import { ensureInstanceSchema } from "../../collector/src/schemas.ts";
+import { bindInstanceCatalog, openPanelDb } from "../src/db.ts";
 
 test("USE instance.collector makes FROM events the roast slice", async () => {
   const dir = await mkdtemp(join(tmpdir(), "pa-bind-"));

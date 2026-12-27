@@ -1,1 +1,1 @@
-export { Fragment, jsx, jsxs, jsxDEV } from "react/jsx-dev-runtime";
+export { Fragment, jsxDEV } from "react/jsx-dev-runtime";

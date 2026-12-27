@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createAnalytics, LOCAL_COLLECTOR } from "../src/index";
+import { createAnalytics, LOCAL_COLLECTOR } from "../src/index.ts";
 
 describe("LOCAL_COLLECTOR", () => {
   test("is the laptop collector origin", () => {

@@ -10,8 +10,8 @@ import {
   referencedCollectorTables,
   shouldFetch,
   writeIndex,
-} from "../src/cache";
-import { openPanelDb } from "../src/db";
+} from "../src/cache.ts";
+import { openPanelDb } from "../src/db.ts";
 
 test("names collector tables a query actually reads", async () => {
   const dir = await mkdtemp(join(tmpdir(), "pa-ref-"));

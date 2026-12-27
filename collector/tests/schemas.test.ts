@@ -2,11 +2,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "bun:test";
-import { loadConfig } from "../src/config";
-import { applyOptOut, openCollectorDb } from "../src/db";
-import { startCollectorHttp } from "../src/http";
-import { withTempDb } from "./helpers";
-import { ensureInstanceSchema } from "../src/schemas";
+import { loadConfig } from "../src/config.ts";
+import { applyOptOut, openCollectorDb } from "../src/db.ts";
+import { startCollectorHttp } from "../src/http.ts";
+import { withTempDb } from "./helpers.ts";
+import { ensureInstanceSchema } from "../src/schemas.ts";
 
 test("roast views filter; root views do not", async () => {
   await withTempDb(async (db) => {

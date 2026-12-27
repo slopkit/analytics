@@ -15,8 +15,8 @@ import {
   ratArtifactName,
   ratCompileArgv,
   ratRuntimeName,
-} from "../src/compile";
-import { collectorBindingDir, collectorRuntimeFiles } from "../../../collector/src/compile";
+} from "../src/compile.ts";
+import { collectorBindingDir, collectorRuntimeFiles } from "../../../collector/src/compile.ts";
 
 describe("rat compile matrix", () => {
   test("publishes linux and macOS binaries", () => {

@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyCatalogViews } from "../src/catalog";
-import { viewName } from "../src/catalog_name";
-import { applyHouseMacros, openPanelDb } from "../src/db";
+import { applyCatalogViews } from "../src/catalog.ts";
+import { viewName } from "../src/catalog_name.ts";
+import { applyHouseMacros, openPanelDb } from "../src/db.ts";
 
 function query(name: string): string {
   return readFileSync(join(import.meta.dir, "../queries", name), "utf8");

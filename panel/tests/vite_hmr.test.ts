@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { startVite, vitePage, viteServerOptions } from "../src/vite";
+import { startVite, vitePage, viteServerOptions } from "../src/vite.ts";
 
 describe("vite HMR", () => {
   test("stays on by default, including NODE_ENV=production", () => {

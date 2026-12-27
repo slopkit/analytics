@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { isSpaPath } from "../src/spa_path";
+import { isSpaPath } from "../src/spa_path.ts";
 
 test("serves the shell for home, system pages, and every /p report", () => {
   for (const path of ["/", "/events", "/metrics", "/infer", "/cache", "/p", "/p/kpis", "/p/lalala/report"]) {

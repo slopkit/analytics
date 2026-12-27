@@ -1,6 +1,6 @@
 import pkg from "../package.json" with { type: "json" };
-import { browserSignals } from "./browser";
-import { cookieStore, memoryStore } from "./cookies";
+import { browserSignals } from "./browser.ts";
+import { cookieStore, memoryStore } from "./cookies.ts";
 
 const ANONYMOUS_COOKIE = "sk_anonymous_id";
 const USER_COOKIE = "sk_user_id";

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { collectorEnv, panelEnv } from "../src/env";
+import { collectorEnv, panelEnv } from "../src/env.ts";
 
 describe("local env", () => {
   test("collector writes the store in the working tree and notifies the local panel", () => {

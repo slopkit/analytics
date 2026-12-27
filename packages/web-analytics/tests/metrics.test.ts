@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { installDom, installHistory } from "./dom";
-import { init, resetWebAnalyticsForTests } from "../src";
+import { installDom, installHistory } from "./dom.ts";
+import { init, resetWebAnalyticsForTests } from "../src/index.ts";
 
 type Listener = (...args: unknown[]) => void;
 
 let dom: ReturnType<typeof installDom>;
 let windowListeners: Map<string, Set<Listener>>;
 let documentListeners: Map<string, Set<Listener>>;
-let originalPerformanceObserver: typeof globalThis.PerformanceObserver | undefined;
+let originalPerformanceObserver: typeof globalThis.PerformanceObserver;
 let originalPerformanceNow: typeof performance.now;
 let originalGetEntriesByType: typeof performance.getEntriesByType;
 

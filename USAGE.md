@@ -73,7 +73,7 @@ await analytics.flush();
 analytics.close();
 ```
 
-The published package is ESM JavaScript in `dist/`, so Node 18+ can `import "@slopkit/analytics"` without Bun. `bun run --filter @slopkit/analytics build` emits that folder; `npm pack` / publish runs the same build.
+The published package is ESM JavaScript in `dist/`, so Node 18+ can `import "@slopkit/analytics"` without Bun; Bun loads the TypeScript in `src/` directly, as this workspace does. `bun run --filter @slopkit/analytics build` emits `dist/`; `npm pack` / publish runs the same build.
 
 ## Command-line tools
 

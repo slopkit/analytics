@@ -3,10 +3,10 @@ import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openCollectorDb } from "../../collector/src/db";
-import { ensureInstanceSchema } from "../../collector/src/schemas";
-import { isStreamingMaterializeError, materialize, materializeCollectorTables } from "../src/cache";
-import { bindInstanceCatalog, openPanelDb, rebindInstanceSource } from "../src/db";
+import { openCollectorDb } from "../../collector/src/db.ts";
+import { ensureInstanceSchema } from "../../collector/src/schemas.ts";
+import { isStreamingMaterializeError, materialize, materializeCollectorTables } from "../src/cache.ts";
+import { bindInstanceCatalog, openPanelDb, rebindInstanceSource } from "../src/db.ts";
 
 test("recognizes DuckDB streaming CTAS errors from Quack", () => {
   expect(

@@ -1,21 +1,21 @@
 import { MDXProvider } from "@mdx-js/react";
 import { useEffect, useState, type ComponentType } from "react";
-import { breadcrumbs } from "../breadcrumbs";
-import { pageTitles, type PageManifest } from "../page_map";
-import { applyTheme, themeFromStorage, type Theme } from "../theme";
-import { Pages, usePages, type PageLoaders } from "./page_loaders";
-import { CacheList } from "./components/CacheList";
-import { Chart } from "./components/Chart";
-import { DataTable } from "./components/DataTable";
-import { ErrorBoundary } from "./components/ErrorBoundary";
-import { InferList } from "./components/InferList";
-import { Kpi } from "./components/Kpi";
-import { Page } from "./components/Page";
-import { ReportsTree } from "./components/ReportsTree";
-import { CacheTile, DirectoryTiles, EventsTile, HubTiles, InferTile, MetricsTile, ReportsTile } from "./components/SystemTiles";
-import { ThemeSwitch } from "./components/ThemeSwitch";
-import { Tile } from "./components/Tile";
-import { Navigate } from "./nav";
+import { breadcrumbs } from "../breadcrumbs.ts";
+import { pageTitles, type PageManifest } from "../page_map.ts";
+import { applyTheme, themeFromStorage, type Theme } from "../theme.ts";
+import { Pages, usePages, type PageLoaders } from "./page_loaders.ts";
+import { CacheList } from "./components/CacheList.tsx";
+import { Chart } from "./components/Chart.tsx";
+import { DataTable } from "./components/DataTable.tsx";
+import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
+import { InferList } from "./components/InferList.tsx";
+import { Kpi } from "./components/Kpi.tsx";
+import { Page } from "./components/Page.tsx";
+import { ReportsTree } from "./components/ReportsTree.tsx";
+import { CacheTile, DirectoryTiles, EventsTile, HubTiles, InferTile, MetricsTile, ReportsTile } from "./components/SystemTiles.tsx";
+import { ThemeSwitch } from "./components/ThemeSwitch.tsx";
+import { Tile } from "./components/Tile.tsx";
+import { Navigate } from "./nav.ts";
 
 const mdxComponents = {
   Chart,

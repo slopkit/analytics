@@ -2,12 +2,12 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openPanelDb } from "../src/db";
+import { openPanelDb } from "../src/db.ts";
 import {
   inferEvents,
   inferMetrics,
   structFields,
-} from "../src/infer";
+} from "../src/infer.ts";
 import type { DuckDBConnection } from "@duckdb/node-api";
 
 test("structFields reads names and types at comma depth 0", () => {
