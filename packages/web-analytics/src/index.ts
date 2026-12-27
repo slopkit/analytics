@@ -39,11 +39,12 @@ export type WebInitOptions = {
   flushIntervalMs?: number;
   fetchImpl?: FetchLike;
   /**
-   * Set to `false` to store nothing on the visitor's device and read nothing
-   * from it. The anonymous id, session and identified user then live in memory
-   * until the next full page load, and events and metrics carry
-   * `anonymousIdScope: "page"`. Events also carry `context.cookieless`, which
-   * makes the collector leave out the visitor's IP address. Default `true`.
+   * By default nothing is kept in the visitor's browser: the anonymous id,
+   * session and identified user live in memory until the next full page load.
+   * The collector replaces that id with one that is the same for the visitor
+   * until midnight UTC, and does not store their IP address. Set to `true` to
+   * keep the ids in first-party cookies for up to a year, which also counts
+   * returning visitors and stores the address.
    */
   cookies?: boolean;
   /**

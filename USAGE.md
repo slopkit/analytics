@@ -138,35 +138,73 @@ init({ writeKey: "write-key", host: "https://analytics.example", instruments: { 
 The keys are `page`, `vitals`, `navigation`, `scroll`, `engagement`, `forms`,
 `errors` and `clicks`.
 
-### Without cookies
+### Visitors without cookies
 
-By default the package keeps an anonymous id, the session start and the
-identified user in first-party cookies (`sk_anonymous_id`, `sk_session_started`,
-`sk_user_id`). Pass `cookies: false` to keep them in memory instead:
+By default the package reads and writes no cookies and no other browser storage,
+including on `identify`. The anonymous id, the session and the identified user
+live in memory until the next full page load, so call `identify` again after
+each load if you need `userId`.
+
+Events and metrics carry `cookieless: true` and `anonymousIdScope: "page"` (in
+`context` and `attributes`). For them the collector:
+
+- replaces the id of the page load with a daily visitor id and sets
+  `anonymousIdScope` to `"day"`, so distinct anonymous ids per day are visitors;
+- stores no IP address (`context.ip`), locally or in the relay outbox. It still
+  stores the country when `COLLECTOR_COUNTRY_HEADER` is set, and the ingest rate
+  limit counts requests per address in memory.
+
+The daily visitor id is an HMAC-SHA-256 of the instance, IP address and
+`user-agent` header, keyed with a random salt. The salt changes at midnight UTC
+and the old one is deleted. It is kept in `<COLLECTOR_DUCKDB_PATH>.salt`, readable
+only by the collector's user, so a restart keeps the day's ids. Whoever has a
+day's salt can find the addresses behind that day's ids by trying them all: leave
+the file out of backups.
+
+What to expect from the counts:
+
+- A visitor counts once per day. Someone who comes on five days is five visitors
+  in a monthly total, and new and returning visitors cannot be told apart.
+- Sites that share a write key share the id: someone who opens two of them on one
+  day is one visitor.
+- People with the same address and browser version count as one. Someone who
+  changes network or updates the browser counts again.
+- Behind a proxy, set `COLLECTOR_TRUST_PROXY` (see [Ingest limits](#ingest-limits)).
+  Otherwise every visitor has the proxy's address, and all with the same browser
+  version count as one.
+- The first collector to receive an event sets the id. A collector it is relayed
+  to keeps it.
+
+Page URLs, referrers, the user agent, language, time zone, screen size and the
+text of clicked elements are recorded as usual, so turn off `clicks` if that text
+can name a person. Whether this needs a visitor's consent depends on your site
+and where its visitors are; the package does not decide that for you.
+
+To leave out your own visits, set `COLLECTOR_IGNORE_IPS` to a comma-separated
+list of addresses and CIDR ranges, such as `203.0.113.9,2001:db8:1::/64`. The
+collector answers cookieless events and metrics from them as usual and stores
+none. Events sent with cookies, from servers and from command-line tools are
+stored.
+
+### With cookies
+
+Pass `cookies: true` to count returning visitors:
 
 ```html
 <script>
-  slopkit.init({ writeKey: "write-key", cookies: false });
+  slopkit.init({ writeKey: "write-key", cookies: true });
 </script>
 ```
 
-The package then reads and writes no cookies and no other browser storage,
-including on `identify`. The ids last until the next full page load: client-side
-navigations keep them, and a reload, a new tab or a return visit gets a new
-anonymous id. Events and metrics carry `anonymousIdScope: "page"`, so counts of
-distinct anonymous ids are counts of page loads, not visitors. Call `identify`
-again after each load if you need `userId`.
+The package then keeps the anonymous id, the session start and the identified
+user in first-party cookies (`sk_anonymous_id`, `sk_session_started`,
+`sk_user_id`), and the collector stores the visitor's IP address. If the browser
+refuses the cookies, events and metrics carry `anonymousIdScope: "page"` and an id
+that lasts for one page load.
 
-Events also carry `context.cookieless: true`. The collector does not store the
-visitor's IP address (`context.ip`) for them, locally or in the relay outbox; it
-still stores the country when `COLLECTOR_COUNTRY_HEADER` is set, and the ingest
-rate limit still counts requests per address in memory. This needs a collector
-that knows the marker: an older one accepts the events and stores the address.
-Page URLs, referrers, the user agent and the text of clicked elements are
-recorded as usual, so turn off `clicks` if that text can name a person.
-
-Cookies from an earlier version or setting are ignored, not deleted. They expire
-on their own, `sk_anonymous_id` and `sk_user_id` a year after they were written.
+Without this option, cookies from an earlier version are ignored, not deleted.
+They expire on their own, `sk_anonymous_id` and `sk_user_id` a year after they
+were written.
 
 Install from the GitLab npm registry (`slopkit/analytics`):
 

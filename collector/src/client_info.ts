@@ -1,4 +1,4 @@
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 
 export type ClientInfo = { ip?: string; country?: string };
 
@@ -18,6 +18,26 @@ export function normalizeIp(raw: string | null | undefined): string | undefined 
 export function normalizeCountry(raw: string | null | undefined): string | undefined {
   const value = (raw ?? "").trim().toUpperCase();
   return /^[A-Z]{2}$/.test(value) && !NOT_A_COUNTRY.has(value) ? value : undefined;
+}
+
+/** Parses "203.0.113.9, 2001:db8:1::/64" into a list `ignoresIp` can check. */
+export function parseIpList(raw: string | undefined, name: string): BlockList {
+  const list = new BlockList();
+  for (const entry of (raw ?? "").split(",").map((part) => part.trim()).filter(Boolean)) {
+    const [address = "", prefix, extra] = entry.split("/");
+    const family = isIP(address);
+    const bits = family === 4 ? 32 : 128;
+    const length = prefix === undefined ? bits : /^\d{1,3}$/.test(prefix) ? Number(prefix) : NaN;
+    if (!family || extra !== undefined || !(length >= 0 && length <= bits)) {
+      throw new Error(`${name}: "${entry}" is not an IP address or CIDR range`);
+    }
+    list.addSubnet(address, length, family === 4 ? "ipv4" : "ipv6");
+  }
+  return list;
+}
+
+export function ignoresIp(list: BlockList, ip: string | undefined): boolean {
+  return ip !== undefined && list.check(ip, isIP(ip) === 6 ? "ipv6" : "ipv4");
 }
 
 export type ClientInfoOptions = {

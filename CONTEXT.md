@@ -37,8 +37,12 @@ The `@slopkit/analytics` library. Apps call `createAnalytics` and POST events an
 _Avoid_: embeddable client, Quack client, DuckDB writer, web analytics
 
 **Web analytics**:
-The `@slopkit/web-analytics` browser package. It wraps the SDK, keeps identity in first-party cookies (or only in memory with `cookies: false`), and auto-instruments the page. The collector serves its IIFE at `/sdk.js`.
+The `@slopkit/web-analytics` browser package. It wraps the SDK, keeps identity in memory (or in first-party cookies with `cookies: true`), and auto-instruments the page. The collector serves its IIFE at `/sdk.js`.
 _Avoid_: embeddable client, analytics.js, SDK (unless you mean `@slopkit/analytics`)
+
+**Daily visitor id**:
+The `anonymous_id` the collector gives events and metrics sent without cookies: a keyed hash of instance, IP address and user agent. The key is the day's salt, which is deleted at midnight UTC. Marked `anonymousIdScope: "day"`.
+_Avoid_: fingerprint, device id, anonymized user
 
 **Event**:
 A Segment-shaped HTTP JSON record (`identify`, `track`, and the rest) stored as a row. Semi-structured fields (`properties`, `traits`, `context`) are DuckDB `VARIANT`. Apps send it over HTTP, never over Quack or the Appender. A Segment `page` row leaves `event` null; infer and system queries name that row by `type`.

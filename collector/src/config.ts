@@ -1,3 +1,5 @@
+import type { BlockList } from "node:net";
+import { parseIpList } from "./client_info.ts";
 import {
   assertInstanceName,
   digestWriteKeys,
@@ -31,6 +33,8 @@ export type CollectorConfig = {
   trustProxy: boolean;
   clientIpHeader: string;
   countryHeader: string;
+  /** Addresses whose cookieless visits are not stored. */
+  ignoreIps: BlockList;
   upstreamUrl: string;
   upstreamWriteKey: string;
   optOut: boolean;
@@ -102,6 +106,7 @@ export function loadConfig(
     trustProxy: trust === "1" || trust === "true" || trust === "yes",
     clientIpHeader: (env.COLLECTOR_CLIENT_IP_HEADER ?? "x-forwarded-for").trim().toLowerCase(),
     countryHeader: (env.COLLECTOR_COUNTRY_HEADER ?? "").trim().toLowerCase(),
+    ignoreIps: parseIpList(env.COLLECTOR_IGNORE_IPS, "COLLECTOR_IGNORE_IPS"),
     upstreamUrl: env.COLLECTOR_UPSTREAM_URL ?? "",
     upstreamWriteKey: env.COLLECTOR_UPSTREAM_WRITE_KEY ?? "",
     optOut: opt === "1" || opt === "true" || opt === "yes",

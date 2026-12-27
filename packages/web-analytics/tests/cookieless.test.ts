@@ -70,7 +70,7 @@ function expectDeviceUntouched() {
   expect(touched).toEqual([]);
 }
 
-describe("cookies: false", () => {
+describe("without cookies", () => {
   test("no signal, identify or navigation touches device storage", async () => {
     const { events, metrics, fetchImpl } = captureFetch();
     const a = init({
@@ -78,7 +78,6 @@ describe("cookies: false", () => {
       host: "http://collector.test",
       flushIntervalMs: 0,
       fetchImpl,
-      cookies: false,
     });
     a.events.identify({ userId: "u9" });
     a.events.track({ event: "Opened" });
@@ -108,7 +107,9 @@ describe("cookies: false", () => {
       expect(event.context).toMatchObject({ anonymousIdScope: "page", cookieless: true });
     }
     expect(metrics.length).toBeGreaterThanOrEqual(2);
-    for (const metric of metrics) expect(metric.attributes.anonymousIdScope).toBe("page");
+    for (const metric of metrics) {
+      expect(metric.attributes).toMatchObject({ anonymousIdScope: "page", cookieless: true });
+    }
     expectDeviceUntouched();
   });
 
@@ -153,7 +154,7 @@ describe("cookies: false", () => {
     let now = start;
     Date.now = () => now;
     try {
-      const identity = createIdentity({ cookies: false });
+      const identity = createIdentity();
       now += 60_000;
       identity.touchSession();
       expect(identity.sessionStarted).toBe(start);
@@ -166,11 +167,24 @@ describe("cookies: false", () => {
     expectDeviceUntouched();
   });
 
-  test("cookies stay on when the option is true or left undefined", () => {
-    for (const cookies of [true, undefined]) {
-      dom.cookies.writes.length = 0;
+  test("only cookies: true turns cookies on", () => {
+    for (const cookies of [undefined, false]) {
       init({ host: "http://collector.test", flushIntervalMs: 0, cookies }).close();
-      expect(dom.cookies.writes.some((write) => write.startsWith("sk_session_started="))).toBe(true);
     }
+    expectDeviceUntouched();
+    init({ host: "http://collector.test", flushIntervalMs: 0, cookies: true }).close();
+    expect(dom.cookies.writes.some((write) => write.startsWith("sk_session_started="))).toBe(true);
+  });
+
+  test("an anonymous id the caller sets is not marked for replacement", async () => {
+    const { events, fetchImpl } = captureFetch();
+    const a = init({ host: "http://collector.test", flushIntervalMs: 0, fetchImpl });
+    a.events.track({ event: "Own id", anonymousId: "install-1" });
+    await a.flush();
+    a.close();
+    const own = events.find((event) => event.event === "Own id")!;
+    expect(own.anonymousId).toBe("install-1");
+    expect(own.context.cookieless).toBe(true);
+    expect(own.context).not.toHaveProperty("anonymousIdScope");
   });
 });

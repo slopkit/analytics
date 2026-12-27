@@ -37,6 +37,7 @@ describe("web identity", () => {
     const a = init({
       writeKey: "wk",
       host: "http://collector.test",
+      cookies: true,
       flushIntervalMs: 0,
       fetchImpl,
     });
@@ -85,6 +86,7 @@ describe("web identity", () => {
     const a = init({
       writeKey: "wk",
       host: "http://collector.test",
+      cookies: true,
       flushIntervalMs: 0,
       fetchImpl,
     });
@@ -107,6 +109,7 @@ describe("web identity", () => {
     const a = init({
       writeKey: "wk",
       host: "http://collector.test",
+      cookies: true,
       flushIntervalMs: 0,
       fetchImpl,
     });
@@ -126,7 +129,7 @@ describe("web identity", () => {
     const originalNow = Date.now;
     Date.now = () => start;
     try {
-      const a = init({ host: "http://collector.test", flushIntervalMs: 0 });
+      const a = init({ host: "http://collector.test", cookies: true, flushIntervalMs: 0 });
       a.close();
     } finally {
       Date.now = originalNow;
@@ -148,13 +151,13 @@ describe("web identity", () => {
     let now = 1_700_000_000_000;
     Date.now = () => now;
     try {
-      const first = init({ host: "http://collector.test", flushIntervalMs: 0 });
+      const first = init({ host: "http://collector.test", cookies: true, flushIntervalMs: 0 });
       first.close();
       const firstSession = Number(
         dom.cookies.raw.match(/sk_session_started=([^;]+)/)?.[1],
       );
       now += 1_801_000;
-      const second = init({ host: "http://collector.test", flushIntervalMs: 0 });
+      const second = init({ host: "http://collector.test", cookies: true, flushIntervalMs: 0 });
       second.close();
       const secondSession = Number(
         dom.cookies.raw.match(/sk_session_started=([^;]+)/)?.[1],
@@ -173,7 +176,7 @@ describe("web identity", () => {
     let now = 1_700_000_000_000;
     Date.now = () => now;
     try {
-      const identity = createIdentity();
+      const identity = createIdentity({ cookies: true });
       dom.cookies.writes.length = 0;
       identity.touchSession();
       now += 1_801_000;
@@ -198,7 +201,7 @@ describe("web identity", () => {
     let now = 1_700_000_000_000;
     Date.now = () => now;
     try {
-      const a = init({ host: "http://collector.test", flushIntervalMs: 0 });
+      const a = init({ host: "http://collector.test", cookies: true, flushIntervalMs: 0 });
       dom.cookies.writes.length = 0;
       now += 1_801_000;
       a.metrics.record("web.vital.lcp", 1200);
@@ -218,6 +221,7 @@ describe("web identity", () => {
     const a = init({
       writeKey: "wk",
       host: "http://collector.test",
+      cookies: true,
       flushIntervalMs: 0,
       fetchImpl,
     });
@@ -249,11 +253,12 @@ describe("web identity", () => {
       init({
         writeKey: "wk",
         host: "http://collector.test",
+        cookies: true,
         flushIntervalMs: 0,
         fetchImpl,
       }),
     ).not.toThrow();
-    const a = init({ host: "http://collector.test", flushIntervalMs: 0, fetchImpl });
+    const a = init({ host: "http://collector.test", cookies: true, flushIntervalMs: 0, fetchImpl });
     a.events.track({ event: "Throws" });
     await a.flush();
     a.close();

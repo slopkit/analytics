@@ -47,6 +47,21 @@ describe("web analytics against a collector", () => {
         { event: "Cookieless", ip: null },
         { event: "With cookies", ip: "127.0.0.1" },
       ]);
+
+      // Two page loads and their metrics are one visitor.
+      for (let load = 0; load < 2; load++) {
+        const analytics = init({ host: url, flushIntervalMs: 0 });
+        analytics.metrics.record("web.loaded", load);
+        await analytics.flush();
+        analytics.close();
+      }
+      const visitors = await db.connection.runAndReadAll(`
+        SELECT anonymous_id AS id FROM events WHERE variant_extract(context, 'cookieless')::BOOLEAN
+        UNION
+        SELECT variant_extract(attributes, 'anonymousId')::VARCHAR FROM metrics
+        WHERE variant_extract(attributes, 'cookieless')::BOOLEAN
+      `);
+      expect(visitors.getRowObjectsJS()).toEqual([{ id: expect.stringMatching(/^[0-9a-f]{32}$/) }]);
       dom.uninstall();
     });
   });

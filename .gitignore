@@ -5,6 +5,7 @@ panel/dist/
 panel/dist-ui/
 *.duckdb
 *.duckdb.wal
+*.duckdb.salt*
 .env
 panel-data/
 cache/
