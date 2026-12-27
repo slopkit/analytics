@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ignoresIp, parseIpList } from "../src/client_info.ts";
 import { loadConfig } from "../src/config.ts";
 import { relayOnce } from "../src/relay.ts";
-import { DailySalt, stampEvent, stampMetric, visitorId } from "../src/visitor_id.ts";
+import { DailySalt, openSalt, stampEvent, stampMetric, visitorId } from "../src/visitor_id.ts";
 import { startCollector } from "./helpers.ts";
 
 function withDir(fn: (dir: string) => void) {
@@ -65,6 +65,21 @@ describe("daily salt", () => {
       stop();
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test("COLLECTOR_SALT_PATH moves the salt away from the database and deletes the one there", () => {
+    withDir((dir) => {
+      const COLLECTOR_DUCKDB_PATH = join(dir, "collector.duckdb");
+      const beside = `${COLLECTOR_DUCKDB_PATH}.salt`;
+      openSalt(loadConfig({ COLLECTOR_DUCKDB_PATH }));
+      expect(existsSync(beside)).toBe(true);
+
+      const elsewhere = join(dir, "visitor.salt");
+      openSalt(loadConfig({ COLLECTOR_DUCKDB_PATH, COLLECTOR_SALT_PATH: elsewhere }));
+      expect(existsSync(elsewhere)).toBe(true);
+      expect(existsSync(beside)).toBe(false);
+    });
+    expect(loadConfig({ COLLECTOR_DUCKDB_PATH: ":memory:" }).saltPath).toBeUndefined();
   });
 
   test("a damaged file is replaced", () => {

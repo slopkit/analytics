@@ -1,5 +1,6 @@
 import type { BlockList } from "node:net";
 import { parseIpList } from "./client_info.ts";
+import { defaultSaltPath } from "./visitor_id.ts";
 import {
   assertInstanceName,
   digestWriteKeys,
@@ -33,6 +34,8 @@ export type CollectorConfig = {
   trustProxy: boolean;
   clientIpHeader: string;
   countryHeader: string;
+  /** Where the daily visitor salt is kept. Undefined: in memory only. */
+  saltPath: string | undefined;
   /** Addresses whose cookieless visits are not stored. */
   ignoreIps: BlockList;
   upstreamUrl: string;
@@ -89,9 +92,10 @@ export function loadConfig(
   }
 
   const writeKeyDigests = digestWriteKeys(writeKeys);
+  const duckdbPath = env.COLLECTOR_DUCKDB_PATH ?? "collector.duckdb";
 
   return {
-    duckdbPath: env.COLLECTOR_DUCKDB_PATH ?? "collector.duckdb",
+    duckdbPath,
     httpHost: env.COLLECTOR_HTTP_HOST ?? "127.0.0.1",
     httpPort: Number(env.COLLECTOR_HTTP_PORT ?? 7410),
     defaultInstance,
@@ -106,6 +110,7 @@ export function loadConfig(
     trustProxy: trust === "1" || trust === "true" || trust === "yes",
     clientIpHeader: (env.COLLECTOR_CLIENT_IP_HEADER ?? "x-forwarded-for").trim().toLowerCase(),
     countryHeader: (env.COLLECTOR_COUNTRY_HEADER ?? "").trim().toLowerCase(),
+    saltPath: env.COLLECTOR_SALT_PATH || defaultSaltPath(duckdbPath),
     ignoreIps: parseIpList(env.COLLECTOR_IGNORE_IPS, "COLLECTOR_IGNORE_IPS"),
     upstreamUrl: env.COLLECTOR_UPSTREAM_URL ?? "",
     upstreamWriteKey: env.COLLECTOR_UPSTREAM_WRITE_KEY ?? "",
