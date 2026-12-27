@@ -1,5 +1,7 @@
 # Analytics
 
+[![AI:X, written by AI](https://img.shields.io/badge/AI-EXECUTE-grey?style=flat&logoSize=auto&labelColor=13171f)](https://wito.dev/blog/my-ai-philosophy)
+
 Analytics collects product events and metrics into a local DuckDB store and serves dashboards over them from a repo of pages and named SQL.
 
 [![Analytics: events, commands and metrics in one place](https://rat.slopkit.dev/og-image.png)](https://rat.slopkit.dev/)
