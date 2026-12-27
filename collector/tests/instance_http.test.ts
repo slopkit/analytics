@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { startCollector } from "./helpers";
+import { startCollector } from "./helpers.ts";
 
 function basic(key: string) {
   return `Basic ${Buffer.from(`${key}:`).toString("base64")}`;

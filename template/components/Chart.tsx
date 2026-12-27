@@ -1,1 +1,1 @@
-export { Chart } from "../../panel/src/ui/components/Chart";
+export { Chart } from "../../panel/src/ui/components/Chart.tsx";

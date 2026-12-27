@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openCollectorDb } from "../../collector/src/db";
-import { openPanelDb } from "../src/db";
+import { openCollectorDb } from "../../collector/src/db.ts";
+import { openPanelDb } from "../src/db.ts";
 
 async function shreddingSize(connection: { runAndReadAll: (sql: string) => Promise<any> }) {
   const reader = await connection.runAndReadAll(

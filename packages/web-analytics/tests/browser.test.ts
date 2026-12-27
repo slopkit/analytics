@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { browserSignals } from "../src/browser";
-import { installDom } from "./dom";
+import { browserSignals } from "../src/browser.ts";
+import { installDom } from "./dom.ts";
 
 function withNavigator(extra: Record<string, unknown>, media?: (q: string) => { matches: boolean }) {
   const dom = installDom();

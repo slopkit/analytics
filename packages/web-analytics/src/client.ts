@@ -3,7 +3,7 @@ import type {
   MetricOpts,
   MetricPoint,
 } from "@slopkit/analytics";
-import type { Identity } from "./identity";
+import type { Identity } from "./identity.ts";
 
 type AnalyticsClient = ReturnType<
   typeof import("@slopkit/analytics").createAnalytics

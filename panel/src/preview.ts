@@ -1,14 +1,14 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadImportMap, resolvePanelUiRoot, servePanelUi } from "./panel_ui";
+import { loadImportMap, resolvePanelUiRoot, servePanelUi } from "./panel_ui.ts";
 import {
   internalRequestAuthorized,
   isInternalPath,
   unauthorizedInternal,
-} from "./internal_guard";
-import { isSpaPath } from "./spa_path";
-import { panelStubHtml } from "./stub_html";
-import { buildPanelShell, buildPanelUi, distResponse, panelDistDir, panelUiDir } from "./ui_dist";
+} from "./internal_guard.ts";
+import { isSpaPath } from "./spa_path.ts";
+import { panelStubHtml } from "./stub_html.ts";
+import { buildPanelShell, buildPanelUi, distResponse, panelDistDir, panelUiDir } from "./ui_dist.ts";
 
 const panelRoot = dirname(fileURLToPath(import.meta.url));
 const repo = process.env.PANEL_REPO_DIR ?? join(panelRoot, "../../template");

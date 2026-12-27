@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ensurePanelRepo, panelRepoStatus } from "../src/git";
+import { ensurePanelRepo, panelRepoStatus } from "../src/git.ts";
 
 function git(args: string[], cwd: string) {
   const result = Bun.spawnSync(["git", ...args], {

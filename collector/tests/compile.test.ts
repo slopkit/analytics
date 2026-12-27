@@ -11,7 +11,7 @@ import {
   collectorCompileArgv,
   collectorRuntimeFiles,
   packCollectorRuntime,
-} from "../src/compile";
+} from "../src/compile.ts";
 
 describe("collector compile matrix", () => {
   test("publishes linux and macOS targets", () => {

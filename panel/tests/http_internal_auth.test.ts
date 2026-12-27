@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { startPanelHttp, type PanelState } from "../src/http";
+import { startPanelHttp, type PanelState } from "../src/http.ts";
 
 function startWithPendingBoot(internalToken: string) {
   let resolveBoot!: (value: { state: PanelState; ui: { dist: string } }) => void;

@@ -3,12 +3,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openCollectorDb } from "../../collector/src/db";
-import { ensureInstanceSchema } from "../../collector/src/schemas";
-import type { CacheEntry } from "../src/cache";
-import type { PanelConfig } from "../src/config";
-import { bindInstanceCatalog, openPanelDb } from "../src/db";
-import { refresh, startPanelHttp, type PanelState } from "../src/http";
+import { openCollectorDb } from "../../collector/src/db.ts";
+import { ensureInstanceSchema } from "../../collector/src/schemas.ts";
+import type { CacheEntry } from "../src/cache.ts";
+import type { PanelConfig } from "../src/config.ts";
+import { bindInstanceCatalog, openPanelDb } from "../src/db.ts";
+import { refresh, startPanelHttp, type PanelState } from "../src/http.ts";
 
 async function readyPanel(dir: string) {
   mkdirSync(join(dir, "queries"));

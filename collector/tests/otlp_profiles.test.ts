@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { parseOtlpProfiles } from "../src/otlp_profiles";
-import { validateBodySize } from "../src/validate";
-import { startCollector } from "./helpers";
+import { parseOtlpProfiles } from "../src/otlp_profiles.ts";
+import { validateBodySize } from "../src/validate.ts";
+import { startCollector } from "./helpers.ts";
 
 // Produced by the Collector's own pprofile JSON marshaler (v0.166.0), the encoder the
 // `otlphttp` exporter in otelcol-ebpf-profiler uses with `encoding: json`: one profile

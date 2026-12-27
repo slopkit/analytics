@@ -1,5 +1,5 @@
 import { createContext, useContext, type ComponentType } from "react";
-import type { PageManifest } from "../page_map";
+import type { PageManifest } from "../page_map.ts";
 
 export type PageModule = { default: ComponentType };
 export type PageLoaders = Record<string, () => Promise<PageModule>>;

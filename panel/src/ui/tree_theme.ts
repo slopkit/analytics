@@ -6,7 +6,7 @@ export const reportTreeIcons: FileTreeIcons = {
   colored: true,
 };
 
-export const reportTreeStyle: CSSProperties = {
+export const reportTreeStyle: CSSProperties & Record<`--${string}`, string> = {
   height: "100%",
   "--trees-bg-override": "transparent",
   "--trees-fg-override": "var(--ink)",

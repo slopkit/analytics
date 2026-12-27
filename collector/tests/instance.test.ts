@@ -1,14 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { loadConfig } from "../src/config";
+import { loadConfig } from "../src/config.ts";
 import {
   assertInstanceName,
   digestWriteKeys,
-  invertMap,
   keyDigest,
   MAX_AUTHORIZATION_LENGTH,
   parseInstanceMap,
   resolveInstance,
-} from "../src/instance";
+} from "../src/instance.ts";
 
 describe("assertInstanceName", () => {
   test("accepts names and normalizes them to lowercase", () => {

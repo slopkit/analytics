@@ -1,6 +1,6 @@
 import type { ViteDevServer } from "vite";
-import { applyCatalogViews, loadCatalog, validateCatalog } from "./catalog";
-import { InvalidCatalogFieldError } from "./catalog_field";
+import { applyCatalogViews, loadCatalog, validateCatalog } from "./catalog.ts";
+import { InvalidCatalogFieldError } from "./catalog_field.ts";
 import {
   cacheEntryFromError,
   materialize,
@@ -9,24 +9,24 @@ import {
   shouldFetch,
   writeIndex,
   type CacheEntry,
-} from "./cache";
-import type { PanelConfig } from "./config";
-import { applyHouseMacros, reattachCollector, withPanelLock, type PanelDb } from "./db";
-import { ensurePanelRepo, panelRepoStatus, repoHead } from "./git";
-import { inferEvents, inferMetrics, promoteEvent, promoteMetric, structBody } from "./infer";
+} from "./cache.ts";
+import type { PanelConfig } from "./config.ts";
+import { applyHouseMacros, reattachCollector, withPanelLock, type PanelDb } from "./db.ts";
+import { ensurePanelRepo, panelRepoStatus, repoHead } from "./git.ts";
+import { inferEvents, inferMetrics, promoteEvent, promoteMetric, structBody } from "./infer.ts";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { discoverQueries } from "./queries";
-import { loadImportMap, resolvePanelUiRoot, servePanelUi, trySyncPanelUi } from "./panel_ui";
+import { discoverQueries } from "./queries.ts";
+import { loadImportMap, resolvePanelUiRoot, servePanelUi, trySyncPanelUi } from "./panel_ui.ts";
 import {
   internalRequestAuthorized,
   isInternalPath,
   unauthorizedInternal,
-} from "./internal_guard";
-import { isSpaPath } from "./spa_path";
-import { panelStubHtml } from "./stub_html";
-import { buildPanelUi, distResponse, existingPanelDist, panelUiDir } from "./ui_dist";
-import { viteAsset, vitePage } from "./vite";
+} from "./internal_guard.ts";
+import { isSpaPath } from "./spa_path.ts";
+import { panelStubHtml } from "./stub_html.ts";
+import { buildPanelUi, distResponse, existingPanelDist, panelUiDir } from "./ui_dist.ts";
+import { viteAsset, vitePage } from "./vite.ts";
 
 const panelRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 

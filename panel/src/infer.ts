@@ -1,8 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { buildStructBody, parseStructFields } from "./catalog_field";
-import { encodeCatalogStem } from "./catalog_name";
+import { buildStructBody, parseStructFields } from "./catalog_field.ts";
+import { encodeCatalogStem } from "./catalog_name.ts";
 
 export type StructField = { key: string; type: string };
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { clientInfo, normalizeIp, stampContext } from "../src/client_info";
-import { relayOnce } from "../src/relay";
-import { startCollector } from "./helpers";
+import { clientInfo, normalizeIp, stampContext } from "../src/client_info.ts";
+import { relayOnce } from "../src/relay.ts";
+import { startCollector } from "./helpers.ts";
 
 describe("client info", () => {
   test("normalizes addresses", () => {

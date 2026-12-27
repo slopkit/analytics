@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import pkg from "../package.json" with { type: "json" };
-import { init, resetWebAnalyticsForTests } from "../src/index";
-import { createIdentity } from "../src/identity";
-import { installDom } from "./dom";
-import pkg from "../package.json";
+import type { FetchLike } from "@slopkit/analytics";
+import { init, resetWebAnalyticsForTests } from "../src/index.ts";
+import { createIdentity } from "../src/identity.ts";
+import { installDom } from "./dom.ts";
 
 afterEach(() => resetWebAnalyticsForTests());
 
 function captureFetch() {
   const bodies: unknown[] = [];
-  const fetchImpl: typeof fetch = async (_input, init) => {
+  const fetchImpl: FetchLike = async (_input, init) => {
     bodies.push(JSON.parse(String(init?.body)));
     return new Response(JSON.stringify({ success: true }), { status: 200 });
   };

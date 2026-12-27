@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { collapseDeepest, visibleRowCount } from "../src/tree_fit";
+import { collapseDeepest, visibleRowCount } from "../src/tree_fit.ts";
 
 const files = ["kpis", "lalala/report", "lalala/nested/deep"];
 

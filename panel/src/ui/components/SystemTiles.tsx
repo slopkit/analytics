@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { childRoutes } from "../../page_map";
-import { usePages } from "../page_loaders";
-import { cacheTileStats, eventsTileStats, inferTileStats } from "../../tile_stats";
-import { useCache } from "./useCache";
-import { Tile } from "./Tile";
+import { childRoutes } from "../../page_map.ts";
+import { usePages } from "../page_loaders.ts";
+import { cacheTileStats, eventsTileStats, inferTileStats } from "../../tile_stats.ts";
+import { useCache } from "./useCache.ts";
+import { Tile } from "./Tile.tsx";
 
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (

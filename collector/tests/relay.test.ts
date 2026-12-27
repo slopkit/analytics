@@ -1,7 +1,7 @@
-import { describe, expect, test } from "bun:test";
-import { applyOptOut } from "../src/db";
-import { relayOnce } from "../src/relay";
-import { startCollector } from "./helpers";
+import { expect, test } from "bun:test";
+import { applyOptOut } from "../src/db.ts";
+import { relayOnce } from "../src/relay.ts";
+import { startCollector } from "./helpers.ts";
 
 test("relay posts pending rows and marks them sent", async () => {
   const calls: string[] = [];

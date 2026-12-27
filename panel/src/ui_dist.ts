@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
-import { repoHead } from "./git";
+import { repoHead } from "./git.ts";
 import { isSpaPath } from "./spa_path.ts";
 
 const panelRoot = join(dirname(fileURLToPath(import.meta.url)), "..");

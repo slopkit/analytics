@@ -28,9 +28,12 @@ export type MetricPoint = MetricOpts & {
   value: number;
 };
 
+/** The part of `fetch` the client calls. */
+export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+
 export type AnalyticsOptions = {
   host: string;
   writeKey?: string;
   flushIntervalMs?: number;
-  fetchImpl?: typeof fetch;
+  fetchImpl?: FetchLike;
 };

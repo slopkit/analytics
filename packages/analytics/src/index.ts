@@ -1,18 +1,19 @@
-import { authorizationHeader } from "./auth";
-import { jsonByteLength, packChunks } from "./chunk";
-import { bindPageLifecycle } from "./lifecycle";
+import { authorizationHeader } from "./auth.ts";
+import { jsonByteLength, packChunks } from "./chunk.ts";
+import { bindPageLifecycle } from "./lifecycle.ts";
 export {
   LOCAL_COLLECTOR,
   SINGLE_ITEM_MAX_BYTES,
   EVENT_BATCH_MAX_BYTES,
   METRIC_BATCH_MAX_BYTES,
-} from "./types";
+} from "./types.ts";
 export type {
   AnalyticsOptions,
   EventCall,
+  FetchLike,
   MetricOpts,
   MetricPoint,
-} from "./types";
+} from "./types.ts";
 
 import {
   EVENT_BATCH_MAX_BYTES,
@@ -22,7 +23,7 @@ import {
   type EventCall,
   type MetricOpts,
   type MetricPoint,
-} from "./types";
+} from "./types.ts";
 
 type Kind = "event" | "metric";
 type Queued = { kind: Kind; body: Record<string, unknown> };

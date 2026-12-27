@@ -1,6 +1,6 @@
-import type { Identity } from "../identity";
-import { buildDomPath, fitClickEvent } from "./dom-path";
-import { pageStartedAtMs } from "./page";
+import type { Identity } from "../identity.ts";
+import { buildDomPath, fitClickEvent } from "./dom-path.ts";
+import { pageStartedAtMs } from "./page.ts";
 
 type ClickClient = {
   events: {

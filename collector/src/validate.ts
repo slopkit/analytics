@@ -1,4 +1,4 @@
-import { newMessageId } from "./ids";
+import { newMessageId } from "./ids.ts";
 
 const EVENT_TYPES = new Set([
   "track",

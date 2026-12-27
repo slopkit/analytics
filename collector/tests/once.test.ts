@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
-import { runOnce } from "../src/once";
+import { runOnce } from "../src/once.ts";
 
 const dirs: string[] = [];
 

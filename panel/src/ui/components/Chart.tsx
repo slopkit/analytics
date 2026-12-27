@@ -1,9 +1,9 @@
 import { lazy, Suspense } from "react";
-import { withErrorBoundary } from "./ErrorBoundary";
-import { useCache } from "./useCache";
-import type { ChartSeries, ChartViewProps } from "./ChartView";
+import { withErrorBoundary } from "./ErrorBoundary.tsx";
+import { useCache } from "./useCache.ts";
+import type { ChartSeries, ChartViewProps } from "./ChartView.tsx";
 
-const ChartView = lazy(() => import("./ChartView"));
+const ChartView = lazy(() => import("./ChartView.tsx"));
 
 export type { ChartSeries };
 

@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { safeStructSql } from "./catalog_field";
-import { decodeCatalogStem, viewName } from "./catalog_name";
+import { safeStructSql } from "./catalog_field.ts";
+import { decodeCatalogStem, viewName } from "./catalog_name.ts";
 
 export type Catalog = {
   events: Map<string, string>;

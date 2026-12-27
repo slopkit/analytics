@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { init, resetWebAnalyticsForTests, type WebInstruments } from "../src";
-import { createIdentity } from "../src/identity";
-import { bindClicks } from "../src/instrument/clicks";
-import { installDom } from "./dom";
+import { init, resetWebAnalyticsForTests, type WebInstruments } from "../src/index.ts";
+import { createIdentity } from "../src/identity.ts";
+import { bindClicks } from "../src/instrument/clicks.ts";
+import { installDom } from "./dom.ts";
 
 class StubElement {
   readonly nodeType = 1;
@@ -57,6 +57,7 @@ class StubElement {
   }
 
   closest(selector: string): StubElement | null {
+    // oxlint-disable-next-line no-this-alias
     for (let element: StubElement | null = this; element; element = element.parentElement) {
       if (selector === "a[href]" && element.tagName === "A" && element.getAttribute("href")) {
         return element;

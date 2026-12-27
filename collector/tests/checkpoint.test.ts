@@ -7,8 +7,8 @@ import {
   checkpointRetryNeeded,
   describeQuackQueries,
   startCheckpointRetry,
-} from "../src/checkpoint";
-import { startCollector, withTempDb } from "./helpers";
+} from "../src/checkpoint.ts";
+import { startCollector, withTempDb } from "./helpers.ts";
 
 function refusing() {
   const ran: string[] = [];
@@ -225,7 +225,7 @@ describe("checkpoint retry between ingests", () => {
 
 describe("while the database opens", () => {
   test("health answers, ingest is 503 with Retry-After, and the port is freed", async () => {
-    const { startStartingHttp } = await import("../src/serve");
+    const { startStartingHttp } = await import("../src/serve.ts");
     const starting = startStartingHttp("127.0.0.1", 0);
     const base = `http://127.0.0.1:${starting.port}`;
     const health = await fetch(`${base}/health`);

@@ -1,9 +1,9 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadConfig, type CollectorConfig } from "../src/config";
-import { applyOptOut, openCollectorDb, type CollectorDb } from "../src/db";
-import { startCollectorHttp } from "../src/http";
+import { loadConfig, type CollectorConfig } from "../src/config.ts";
+import { applyOptOut, openCollectorDb, type CollectorDb } from "../src/db.ts";
+import { startCollectorHttp } from "../src/http.ts";
 
 export async function withTempDb(fn: (db: CollectorDb) => Promise<void>) {
   const dir = await mkdtemp(join(tmpdir(), "pa-col-"));

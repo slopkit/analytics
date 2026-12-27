@@ -14,8 +14,8 @@ import { randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { arch, homedir, platform } from "node:os";
 import { dirname, join } from "node:path";
-import { createAnalytics } from "./index";
-import type { EventCall, MetricPoint } from "./types";
+import { createAnalytics } from "./index.ts";
+import type { EventCall, FetchLike, MetricPoint } from "./types.ts";
 
 export const DEFAULT_HOST = "https://analytics.slopkit.dev";
 export const COMMAND_EVENT = "cli.command.completed";
@@ -44,7 +44,7 @@ export type CliTelemetryOptions = {
   disableHint?: string;
   configDir?: string;
   dataDir?: string;
-  fetchImpl?: typeof fetch;
+  fetchImpl?: FetchLike;
   /** Where the first-run notice goes. Defaults to stderr. */
   log?: (line: string) => void;
 };
@@ -240,8 +240,8 @@ export function createCliTelemetry(opts: CliTelemetryOptions) {
         host,
         writeKey,
         flushIntervalMs: 0,
-        fetchImpl: ((input: Parameters<typeof fetch>[0], init?: RequestInit) =>
-          baseFetch(input, { ...init, signal: AbortSignal.timeout(SEND_BUDGET_MS) })) as typeof fetch,
+        fetchImpl: (input, init) =>
+          baseFetch(input, { ...init, signal: AbortSignal.timeout(SEND_BUDGET_MS) }),
       });
       analytics.events.track(event);
       analytics.metrics.recordMany(points);

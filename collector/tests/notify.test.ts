@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { notifyInstancePanels } from "../src/notify";
+import { notifyInstancePanels } from "../src/notify.ts";
 
 test("notifies the writer instance and root only", async () => {
   const hits: string[] = [];

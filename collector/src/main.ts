@@ -1,5 +1,5 @@
-import { runOnce } from "./once";
-import { startCollector } from "./serve";
+import { runOnce } from "./once.ts";
+import { startCollector } from "./serve.ts";
 
 if (import.meta.main) {
   if (process.argv.includes("--once")) {

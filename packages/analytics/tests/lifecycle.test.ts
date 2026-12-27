@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { bindPageLifecycle } from "../src/lifecycle";
-import { createAnalytics } from "../src/index";
+import { bindPageLifecycle } from "../src/lifecycle.ts";
+import { createAnalytics } from "../src/index.ts";
 
 describe("bindPageLifecycle", () => {
   test("flushes on pagehide and hidden visibilitychange", () => {
@@ -21,7 +21,7 @@ describe("bindPageLifecycle", () => {
     const prevDoc = globalThis.document;
     const prevWin = globalThis.window;
     globalThis.document = target as unknown as Document;
-    globalThis.window = target as unknown as Window;
+    globalThis.window = target as unknown as Window & typeof globalThis;
     try {
       const stop = bindPageLifecycle(flushQuiet);
       listeners.get("pagehide")?.(new Event("pagehide"));

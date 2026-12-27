@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { hoistImports, shouldHoist } from "../src/hoist_imports";
+import { hoistImports, shouldHoist } from "../src/hoist_imports.ts";
 
 describe("hoistImports", () => {
   test("moves static imports ahead of const bindings", () => {

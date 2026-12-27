@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseEvent, validateBodySize } from "../src/validate";
+import { parseEvent, validateBodySize } from "../src/validate.ts";
 
 describe("parseEvent", () => {
   const now = new Date("2026-09-13T20:00:00.000Z");

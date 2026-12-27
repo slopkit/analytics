@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useNavigate } from "../nav";
+import { useNavigate } from "../nav.ts";
 
 export function Tile(props: { href: string; title: string; children?: ReactNode }) {
   const go = useNavigate();

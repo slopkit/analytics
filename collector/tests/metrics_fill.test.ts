@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_HISTOGRAM_BOUNDS, fillAggregates } from "../src/metrics_fill";
+import { DEFAULT_HISTOGRAM_BOUNDS, fillAggregates } from "../src/metrics_fill.ts";
 
 describe("fillAggregates", () => {
   test("raw value becomes a one-observation aggregate", () => {

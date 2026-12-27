@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { join } from "node:path";
-import { COLLECTOR_COMPILE_IDS, compileCollectors } from "../collector/src/compile";
+import { COLLECTOR_COMPILE_IDS, compileCollectors } from "../collector/src/compile.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const outDir = process.argv.includes("--out")

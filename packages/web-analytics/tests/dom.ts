@@ -81,12 +81,12 @@ export function installDom(opts?: {
       windowListeners.get(type)?.delete(listener);
     },
     devicePixelRatio: 2,
-  } as unknown as Window;
+  } as unknown as Window & typeof globalThis;
   if (!globalThis.history) {
     globalThis.history = {
       pushState() {},
       replaceState() {},
-    } as History;
+    } as unknown as History;
   }
   return {
     cookies,
@@ -107,7 +107,7 @@ export function installDom(opts?: {
       const pagehide = type === "pagehide";
       if (!pagehide) doc.visibilityState = "hidden";
       const listeners = (pagehide ? windowListeners : documentListeners).get(type) ?? [];
-      for (const listener of [...listeners]) {
+      for (const listener of Array.from(listeners)) {
         (listener as (event: Event) => void)(new Event(type));
         for (let i = 0; i < 10; i++) await Promise.resolve();
       }
@@ -131,5 +131,5 @@ export function installHistory(onUrl: (url: string) => void = () => {}): void {
     const at = globalThis.location as unknown as URL;
     at.href = new URL(String(url), at.href).href;
   };
-  globalThis.history = { pushState: move, replaceState: move } as History;
+  globalThis.history = { pushState: move, replaceState: move } as unknown as History;
 }

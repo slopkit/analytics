@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { resetScriptOrigin, resolveHost } from "../src/host";
+import { resetScriptOrigin, resolveHost } from "../src/host.ts";
 
 const originalDocument = globalThis.document;
 
@@ -19,6 +19,7 @@ test("the IIFE captures document.currentScript.src without reading the attribute
     },
   } as unknown as Document;
 
+  // @ts-expect-error -- the query makes Bun load a fresh copy of the module
   await import("../src/iife.ts?current-script-src");
 
   expect(resolveHost()).toBe("https://collector.example");

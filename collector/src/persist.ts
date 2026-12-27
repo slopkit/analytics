@@ -1,8 +1,8 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
-import type { CollectorDb } from "./db";
-import { optOutOn } from "./db";
-import type { EventRow } from "./validate";
-import type { MetricRow } from "./metrics_fill";
+import type { CollectorDb } from "./db.ts";
+import { optOutOn } from "./db.ts";
+import type { EventRow } from "./validate.ts";
+import type { MetricRow } from "./metrics_fill.ts";
 
 export type SpanRow = {
   message_id: string;

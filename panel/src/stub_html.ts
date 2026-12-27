@@ -1,4 +1,4 @@
-import { cssHref, type UiImportMap } from "./importmap";
+import { cssHref, type UiImportMap } from "./importmap.ts";
 
 function moduleHref(rel: string): string {
   return `/panel-ui/${rel.replace(/^\.\//, "")}`;

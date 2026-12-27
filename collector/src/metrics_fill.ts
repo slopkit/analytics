@@ -1,5 +1,5 @@
-import { DEFAULT_HISTOGRAM_BOUNDS } from "./config";
-import { newMessageId } from "./ids";
+import { DEFAULT_HISTOGRAM_BOUNDS } from "./config.ts";
+import { newMessageId } from "./ids.ts";
 
 export { DEFAULT_HISTOGRAM_BOUNDS };
 

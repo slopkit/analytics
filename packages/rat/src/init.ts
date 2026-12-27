@@ -1,6 +1,6 @@
 import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { templateRoot } from "./paths";
+import { templateRoot } from "./paths.ts";
 
 export type InitIo = {
   stdout: { write(s: string): void };

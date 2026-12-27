@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ChangeLog, type ChangeEvent } from "../src/changes";
-import { openCollectorDb } from "../src/db";
-import { startCollector } from "./helpers";
+import { ChangeLog, type ChangeEvent } from "../src/changes.ts";
+import { openCollectorDb } from "../src/db.ts";
+import { startCollector } from "./helpers.ts";
 
 test("change sequence persists and subscribers see only their instance", async () => {
   const dir = await mkdtemp(join(tmpdir(), "pa-changes-"));

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { applyOptOut } from "../src/db";
-import { startCollector } from "./helpers";
+import { applyOptOut } from "../src/db.ts";
+import { startCollector } from "./helpers.ts";
 
 describe("relay_outbox", () => {
   test("event insert creates a pending /v1/batch row", async () => {

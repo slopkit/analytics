@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { startCollector } from "../../../collector/tests/helpers";
-import { init, resetWebAnalyticsForTests } from "../src/index";
-import { installDom } from "./dom";
+import { startCollector } from "../../../collector/tests/helpers.ts";
+import { init, resetWebAnalyticsForTests } from "../src/index.ts";
+import { installDom } from "./dom.ts";
 
 afterEach(() => resetWebAnalyticsForTests());
 
@@ -12,7 +12,7 @@ describe("web analytics against a collector", () => {
       globalThis.history = {
         pushState() {},
         replaceState() {},
-      } as History;
+      } as unknown as History;
 
       const analytics = init({ host: url, flushIntervalMs: 0 });
       await analytics.flush();
@@ -30,7 +30,7 @@ describe("web analytics against a collector", () => {
   test("the collector stores no address for cookieless events", async () => {
     await startCollector({}, async ({ url, db }) => {
       const dom = installDom();
-      globalThis.history = { pushState() {}, replaceState() {} } as History;
+      globalThis.history = { pushState() {}, replaceState() {} } as unknown as History;
 
       for (const cookies of [false, true]) {
         const analytics = init({ host: url, flushIntervalMs: 0, cookies });
@@ -54,7 +54,7 @@ describe("web analytics against a collector", () => {
   test("a page the client sends again on leaving is stored once", async () => {
     await startCollector({}, async ({ url, db }) => {
       const dom = installDom();
-      globalThis.history = { pushState() {}, replaceState() {} } as History;
+      globalThis.history = { pushState() {}, replaceState() {} } as unknown as History;
       let failed = false;
       const analytics = init({
         host: url,

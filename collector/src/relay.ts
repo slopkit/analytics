@@ -1,3 +1,4 @@
+import type { FetchLike } from "./fetch_like.ts";
 import type { DuckDBConnection } from "@duckdb/node-api";
 
 export async function relayOnce(args: {
@@ -5,7 +6,7 @@ export async function relayOnce(args: {
   upstreamUrl: string;
   writeKey: string;
   optOut: boolean;
-  fetchImpl?: typeof fetch;
+  fetchImpl?: FetchLike;
 }): Promise<{ posted: number }> {
   if (args.optOut || args.upstreamUrl === "") return { posted: 0 };
   const fetchImpl = args.fetchImpl ?? fetch;

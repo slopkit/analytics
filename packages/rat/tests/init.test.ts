@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runRat } from "../src/cli";
+import { runRat } from "../src/cli.ts";
 
 function emptyDir() {
   return mkdtempSync(join(tmpdir(), "rat-init-"));

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { startCollector } from "./helpers";
+import { startCollector } from "./helpers.ts";
 
 describe("thin metrics http", () => {
   test("persists opaque name and VARIANT attributes", async () => {

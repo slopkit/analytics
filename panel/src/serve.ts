@@ -1,13 +1,13 @@
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { loadPanelConfig, type PanelConfig } from "./config";
-import { bindInstanceCatalog, openPanelDb } from "./db";
-import { ensurePanelRepo, repoHead } from "./git";
-import { readIndex } from "./cache";
-import { refresh, startPanelHttp, type PanelState } from "./http";
-import { loadImportMap, trySyncPanelUi } from "./panel_ui";
-import { buildPanelShell, buildPanelUi, existingPanelDist, panelDistDir, panelUiDir } from "./ui_dist";
-import { startVite } from "./vite";
+import { loadPanelConfig, type PanelConfig } from "./config.ts";
+import { bindInstanceCatalog, openPanelDb } from "./db.ts";
+import { ensurePanelRepo, repoHead } from "./git.ts";
+import { readIndex } from "./cache.ts";
+import { refresh, startPanelHttp, type PanelState } from "./http.ts";
+import { loadImportMap, trySyncPanelUi } from "./panel_ui.ts";
+import { buildPanelShell, buildPanelUi, existingPanelDist, panelDistDir, panelUiDir } from "./ui_dist.ts";
+import { startVite } from "./vite.ts";
 
 export function startPanel(env: Record<string, string | undefined> = process.env) {
   const cfg = loadPanelConfig(env);

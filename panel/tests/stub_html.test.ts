@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { panelStubHtml } from "../src/stub_html";
+import { panelStubHtml } from "../src/stub_html.ts";
 
 const map = {
   imports: {

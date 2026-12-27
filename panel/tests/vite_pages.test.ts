@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hoistImports } from "../src/hoist_imports";
-import { startVite } from "../src/vite";
+import { hoistImports } from "../src/hoist_imports.ts";
+import { startVite } from "../src/vite.ts";
 
 describe("vite virtual pages", () => {
   test("transformRequest compiles virtual:page MDX to a JS module", async () => {

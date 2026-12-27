@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { breadcrumbs } from "../src/breadcrumbs";
+import { breadcrumbs } from "../src/breadcrumbs.ts";
 
 const titles: Record<string, string> = {
   "/": "SlopKit",

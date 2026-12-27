@@ -1,6 +1,6 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { newMessageId } from "./ids";
-import type { CoverageRow, ProfileRow } from "./persist";
+import { newMessageId } from "./ids.ts";
+import type { CoverageRow, ProfileRow } from "./persist.ts";
 
 type Bad = { ok: false; error: string };
 

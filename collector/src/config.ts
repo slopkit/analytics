@@ -4,7 +4,7 @@ import {
   invertMap,
   parseInstanceMap,
   type WriteKeyDigest,
-} from "./instance";
+} from "./instance.ts";
 
 /** Per write key: 100 requests per second, burst 200. */
 export const DEFAULT_RATE_LIMIT_PER_KEY = 100;

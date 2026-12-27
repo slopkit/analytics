@@ -1,10 +1,10 @@
 import { FileTree, useFileTree } from "@pierre/trees/react";
 import { useEffect, useRef } from "react";
-import { ancestorDirs } from "../../page_map";
-import { collapseDeepest } from "../../tree_fit";
-import { useNavigate } from "../nav";
-import { usePages } from "../page_loaders";
-import { hrefFromTreePath, reportTreeIcons, reportTreeStyle, treePathFromReportRoute } from "../tree_theme";
+import { ancestorDirs } from "../../page_map.ts";
+import { collapseDeepest } from "../../tree_fit.ts";
+import { useNavigate } from "../nav.ts";
+import { usePages } from "../page_loaders.ts";
+import { hrefFromTreePath, reportTreeIcons, reportTreeStyle, treePathFromReportRoute } from "../tree_theme.ts";
 
 export function ReportsTree({ path, locate }: { path: string; locate: number }) {
   const go = useNavigate();
@@ -41,8 +41,10 @@ export function ReportsTree({ path, locate }: { path: string; locate: number }) 
     for (const dir of allDirs) {
       const item = model.getItem(dir);
       if (!item || !item.isDirectory()) continue;
-      if (fitted.has(dir)) item.expand();
-      else item.collapse();
+      // isDirectory() does not narrow the union by itself.
+      const directory = item as Extract<typeof item, { isDirectory(): true }>;
+      if (fitted.has(dir)) directory.expand();
+      else directory.collapse();
     }
     if (current) {
       model.getItem(current)?.select();

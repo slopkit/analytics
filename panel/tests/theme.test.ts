@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { nextTheme, themeFromStorage } from "../src/theme";
+import { nextTheme, themeFromStorage } from "../src/theme.ts";
 
 test("uses a stored light or dark theme", () => {
   expect(themeFromStorage("dark", false)).toBe("dark");

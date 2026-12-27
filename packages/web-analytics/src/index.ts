@@ -1,15 +1,15 @@
-import { createAnalytics } from "@slopkit/analytics";
-import { decorate } from "./client";
-import { captureScriptOrigin, resetScriptOrigin, resolveHost } from "./host";
-import { createIdentity } from "./identity";
-import { bindPage, pageStartedAtMs, type PageBinding } from "./instrument/page";
-import { bindVitals } from "./instrument/vitals";
-import { bindNavigation } from "./instrument/navigation";
-import { bindScroll } from "./instrument/scroll";
-import { bindEngagement } from "./instrument/engagement";
-import { bindForms } from "./instrument/forms";
-import { bindErrors } from "./instrument/errors";
-import { bindClicks } from "./instrument/clicks";
+import { createAnalytics, type FetchLike } from "@slopkit/analytics";
+import { decorate } from "./client.ts";
+import { captureScriptOrigin, resetScriptOrigin, resolveHost } from "./host.ts";
+import { createIdentity } from "./identity.ts";
+import { bindPage, pageStartedAtMs, type PageBinding } from "./instrument/page.ts";
+import { bindVitals } from "./instrument/vitals.ts";
+import { bindNavigation } from "./instrument/navigation.ts";
+import { bindScroll } from "./instrument/scroll.ts";
+import { bindEngagement } from "./instrument/engagement.ts";
+import { bindForms } from "./instrument/forms.ts";
+import { bindErrors } from "./instrument/errors.ts";
+import { bindClicks } from "./instrument/clicks.ts";
 
 export { captureScriptOrigin, pageStartedAtMs };
 
@@ -37,7 +37,7 @@ export type WebInitOptions = {
   writeKey?: string;
   host?: string;
   flushIntervalMs?: number;
-  fetchImpl?: typeof fetch;
+  fetchImpl?: FetchLike;
   /**
    * Set to `false` to store nothing on the visitor's device and read nothing
    * from it. The anonymous id, session and identified user then live in memory

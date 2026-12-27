@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { discoverQueries } from "../src/queries";
+import { discoverQueries } from "../src/queries.ts";
 
 test("later sources win on a name clash and pages are walked recursively", () => {
   const panel = mkdtempSync(join(tmpdir(), "q-panel-"));

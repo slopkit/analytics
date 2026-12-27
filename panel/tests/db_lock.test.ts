@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isStaleDuckdbLock, withPanelLock, type PanelDb } from "../src/db";
+import { isStaleDuckdbLock, withPanelLock, type PanelDb } from "../src/db.ts";
 
 describe("panel DuckDB statement lock", () => {
   test("runs one statement at a time on the shared connection", async () => {

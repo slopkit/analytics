@@ -1,6 +1,6 @@
 import ReactEChartsCore from "echarts-for-react/esm/core";
-import { echarts } from "../echarts";
-import { asTime } from "./useCache";
+import { echarts } from "../echarts.ts";
+import { asTime } from "./useCache.ts";
 
 const COLORS = {
   ink: "#1c1916",

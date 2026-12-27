@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { jsonByteLength, packChunks } from "../src/chunk";
-import { METRIC_BATCH_MAX_BYTES } from "../src/types";
+import { jsonByteLength, packChunks } from "../src/chunk.ts";
+import { METRIC_BATCH_MAX_BYTES } from "../src/types.ts";
 
 describe("packChunks", () => {
   test("keeps items in one chunk when the envelope fits", () => {

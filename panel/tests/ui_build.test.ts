@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadImportMap } from "../src/panel_ui";
-import { panelStubHtml } from "../src/stub_html";
-import { buildPanelPages, buildPanelShell, distResponse, existingPanelDist } from "../src/ui_dist";
+import { loadImportMap } from "../src/panel_ui.ts";
+import { panelStubHtml } from "../src/stub_html.ts";
+import { buildPanelPages, buildPanelShell, distResponse, existingPanelDist } from "../src/ui_dist.ts";
 
 describe("production pages build", () => {
   test("emits /pages.js and compiled MDX chunks without the shell", async () => {
