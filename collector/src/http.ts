@@ -2,7 +2,7 @@ import type { FetchLike } from "./fetch_like.ts";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import { Checkpointer, describeQuackQueries, startCheckpointRetry } from "./checkpoint.ts";
 import { ChangeLog, changeStreamResponse } from "./changes.ts";
-import { clientInfo, stampContext, type ClientInfo } from "./client_info.ts";
+import { clientInfo, ignoresIp, type ClientInfo } from "./client_info.ts";
 import type { CollectorConfig } from "./config.ts";
 import type { CollectorDb } from "./db.ts";
 import { notifyInstancePanels } from "./notify.ts";
@@ -29,7 +29,8 @@ import { createRateLimiter } from "./ratelimit.ts";
 import { ensureInstanceSchema } from "./schemas.ts";
 import { readSdkJs } from "./sdk_js.ts";
 import { parseOtlpProfiles } from "./otlp_profiles.ts";
-import { parseEvent, validateBodySize } from "./validate.ts";
+import { parseEvent, validateBodySize, type EventRow } from "./validate.ts";
+import { DailySalt, isCookieless, stampEvent, stampMetric, visitorId } from "./visitor_id.ts";
 
 const TYPE_BY_PATH: Record<string, string> = {
   "/v1/track": "track",
@@ -80,6 +81,9 @@ export function startCollectorHttp(
     instance: string,
   ) => Promise<void> = ensureInstanceSchema,
   changes: ChangeLog = new ChangeLog(db.connection),
+  salt: DailySalt = new DailySalt(
+    cfg.duckdbPath === ":memory:" ? undefined : `${cfg.duckdbPath}.salt`,
+  ),
 ): { url: string; stop(): Promise<void> } {
   const knownInstances = [
     ...new Set([
@@ -102,6 +106,7 @@ export function startCollectorHttp(
     checkpointer,
     cfg.duckdbPath === ":memory:" ? undefined : `${cfg.duckdbPath}.wal`,
   );
+  const stopSaltRotation = salt.startRotation();
   const confirmedSchemas = new Set<string>();
   const pendingSchemaEnsures = new Map<string, Promise<void>>();
   const ensureSchemaOnce = async (instance: string) => {
@@ -206,6 +211,15 @@ export function startCollectorHttp(
           return new Response("invalid json", { status: 400 });
         }
         const now = new Date();
+        const { ip } = client;
+        const dailyId = () =>
+          ip === undefined
+            ? undefined
+            : visitorId(salt.current(), {
+                instance: resolved.instance,
+                ip,
+                userAgent: req.headers.get("user-agent") ?? "",
+              });
         let ingest: IngestResult;
         try {
           ingest = await handleRoute(
@@ -215,7 +229,7 @@ export function startCollectorHttp(
             resolved.instance,
             cfg,
             db,
-            client,
+            { ...client, dailyId, ignored: ignoresIp(cfg.ignoreIps, ip) },
           );
         } catch (err) {
           const msg = err instanceof Error ? err.message : "error";
@@ -254,6 +268,7 @@ export function startCollectorHttp(
     url: `http://${cfg.httpHost}:${server.port}`,
     async stop() {
       stopCheckpointRetry();
+      stopSaltRotation();
       server.stop();
     },
   };
@@ -274,6 +289,13 @@ type IngestResult = {
   tables?: IngestTable[];
 };
 
+type Visitor = ClientInfo & {
+  /** The id for this visitor today, for events and metrics sent without cookies. */
+  dailyId: () => string | undefined;
+  /** On COLLECTOR_IGNORE_IPS: cookieless events and metrics are dropped. */
+  ignored: boolean;
+};
+
 async function handleRoute(
   path: string,
   body: unknown,
@@ -281,26 +303,31 @@ async function handleRoute(
   instance: string,
   cfg: CollectorConfig,
   db: CollectorDb,
-  client: ClientInfo,
+  visitor: Visitor,
 ): Promise<IngestResult> {
+  const { dailyId, ignored, ...client } = visitor;
+  const storeEvents = async (parsed: EventRow[]): Promise<IngestResult> => {
+    const rows = parsed
+      .filter((row) => !(ignored && isCookieless(row.context)))
+      .map((row) => ({ ...stampEvent(row, client, dailyId), instance }));
+    const result = await insertEvents(db, rows);
+    return { accepted: rows.length, inserted: result.inserted, table: "events" };
+  };
   if (path in TYPE_BY_PATH) {
     const parsed = parseEvent(body, now, TYPE_BY_PATH[path]);
     if (!parsed.ok) throw new Error(`400:${parsed.error}`);
-    const row = { ...parsed.row, context: stampContext(parsed.row.context, client), instance };
-    const result = await insertEvents(db, [row]);
-    return { accepted: 1, inserted: result.inserted, table: "events" };
+    return storeEvents([parsed.row]);
   }
   if (path === "/v1/batch") {
     const batch = (body as { batch?: unknown[] })?.batch;
     if (!Array.isArray(batch)) throw new Error("400:batch required");
-    const rows = [];
+    const rows: EventRow[] = [];
     for (const item of batch) {
       const parsed = parseEvent(item, now);
       if (!parsed.ok) throw new Error(`400:${parsed.error}`);
-      rows.push({ ...parsed.row, context: stampContext(parsed.row.context, client), instance });
+      rows.push(parsed.row);
     }
-    const result = await insertEvents(db, rows);
-    return { accepted: rows.length, inserted: result.inserted, table: "events" };
+    return storeEvents(rows);
   }
   if (path === "/v1/metrics") {
     if (body && typeof body === "object" && "resourceMetrics" in body) {
@@ -311,8 +338,11 @@ async function handleRoute(
     }
     const parsed = parseThinMetrics(body, now, cfg.histogramBounds);
     if (!parsed.ok) throw new Error(`400:${parsed.error}`);
-    const result = await insertMetrics(db, parsed.rows.map((row) => ({ ...row, instance })));
-    return { accepted: parsed.rows.length, inserted: result.inserted, table: "metrics" };
+    const rows = parsed.rows
+      .filter((row) => !(ignored && isCookieless(row.attributes)))
+      .map((row) => ({ ...stampMetric(row, dailyId), instance }));
+    const result = await insertMetrics(db, rows);
+    return { accepted: rows.length, inserted: result.inserted, table: "metrics" };
   }
   if (path === "/v1/traces") {
     const parsed = parseOtlpTraces(body, now);

@@ -9,7 +9,15 @@
       # headers below. Set to 0 to store the socket address (the proxy's) again.
       COLLECTOR_TRUST_PROXY = variables.COLLECTOR_TRUST_PROXY;
       COLLECTOR_INSTANCE = "slopkit";
-    };
+    }
+    # Optional: our own addresses, whose cookieless visits are not stored. Push
+    # refuses an empty value, so leave the key out when the variable is unset.
+    // (
+      if (variables.COLLECTOR_IGNORE_IPS or "") != "" then
+        { COLLECTOR_IGNORE_IPS = variables.COLLECTOR_IGNORE_IPS; }
+      else
+        { }
+    );
     components = {
       collector = {
         dockerfile = "deploy/collector.Dockerfile";

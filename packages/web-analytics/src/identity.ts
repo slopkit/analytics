@@ -74,7 +74,7 @@ function pageContext(signals: object): Record<string, unknown> {
 }
 
 export function createIdentity(opts: { cookies?: boolean } = {}): Identity {
-  const useCookies = opts.cookies !== false;
+  const useCookies = opts.cookies === true;
   const store = useCookies ? cookieStore : memoryStore();
   const storedAnonymousId = store.read(ANONYMOUS_COOKIE);
   const anonymousId = storedAnonymousId ?? uuid();
@@ -130,7 +130,8 @@ export function createIdentity(opts: { cookies?: boolean } = {}): Identity {
       return {
         ...pageContext(signals),
         ...(ephemeral ? { anonymousIdScope: "page" } : {}),
-        // Tells the collector not to store the visitor's address.
+        // Tells the collector to store no address, and to replace the id of
+        // this page load with one that lasts for the day.
         ...(useCookies ? {} : { cookieless: true }),
       };
     },
@@ -141,6 +142,7 @@ export function createIdentity(opts: { cookies?: boolean } = {}): Identity {
           typeof location === "undefined" ? undefined : new URL(location.href).pathname,
         ...(userId ? { userId } : {}),
         ...(ephemeral ? { anonymousIdScope: "page" } : {}),
+        ...(useCookies ? {} : { cookieless: true }),
       };
     },
   };

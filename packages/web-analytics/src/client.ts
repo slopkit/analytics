@@ -24,7 +24,14 @@ export function decorate(client: AnalyticsClient, identity: Identity): Analytics
         ...(body.userId || identity.userId
           ? { userId: body.userId ?? identity.userId }
           : {}),
-        context: { ...identity.eventContext(), ...body.context },
+        context: {
+          ...identity.eventContext(),
+          // The collector replaces a page-load id. One the caller chose stays.
+          ...(body.anonymousId && body.anonymousId !== identity.anonymousId
+            ? { anonymousIdScope: undefined }
+            : {}),
+          ...body.context,
+        },
       });
     }) as AnalyticsClient["events"][typeof name];
   }
