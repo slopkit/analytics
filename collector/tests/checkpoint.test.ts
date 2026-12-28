@@ -1,13 +1,16 @@
 import { describe, expect, test } from "bun:test";
+import { statSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  CHECKPOINT_RETRY_MS,
   Checkpointer,
   checkpointRetryNeeded,
   describeQuackQueries,
   startCheckpointRetry,
 } from "../src/checkpoint.ts";
+import { openCollectorDb } from "../src/db.ts";
 import { startCollector, withTempDb } from "./helpers.ts";
 
 function refusing() {
@@ -174,6 +177,7 @@ describe("checkpoint retry between ingests", () => {
     const wal = join(dir, "collector.duckdb.wal");
     let runs = 0;
     const fake = {
+      dirty: false,
       failing: false,
       async run() {
         runs++;
@@ -200,6 +204,7 @@ describe("checkpoint retry between ingests", () => {
     const wal = join(dir, "collector.duckdb.wal");
     let runs = 0;
     const fake = {
+      dirty: false,
       failing: true,
       async run() {
         runs++;
@@ -221,6 +226,115 @@ describe("checkpoint retry between ingests", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+});
+
+function track(url: string, messageId: string) {
+  return fetch(`${url}/v1/track`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ type: "track", event: "X", userId: "u", messageId }),
+  });
+}
+
+describe("checkpoint after ingests", () => {
+  test("a burst gets one checkpoint, after every request is answered", async () => {
+    await startCollector({}, async ({ url, db, cfg }) => {
+      let checkpoints = 0;
+      const run = db.connection.run.bind(db.connection);
+      db.connection.run = ((sql: string) => {
+        if (sql === "CHECKPOINT") checkpoints++;
+        return run(sql);
+      }) as typeof db.connection.run;
+      for (let i = 0; i < 10; i++) expect((await track(url, `m-${i}`)).status).toBe(200);
+      expect(checkpoints).toBe(0);
+      const wal = () => statSync(`${cfg.duckdbPath}.wal`, { throwIfNoEntry: false })?.size ?? 0;
+      expect(wal()).toBeGreaterThan(0);
+      await new Promise((resolve) => setTimeout(resolve, CHECKPOINT_RETRY_MS + 1_000));
+      expect(checkpoints).toBe(1);
+      expect(wal()).toBe(0);
+    });
+  }, 20_000);
+
+  test("a row stored while a checkpoint runs gets the next one, then it stops", async () => {
+    let runs = 0;
+    const c: Checkpointer = new Checkpointer(
+      {
+        async run() {
+          // The first run is the one at start, the second the one for the burst.
+          if (++runs === 2) c.dirty = true;
+        },
+      } as never,
+      undefined,
+    );
+    const stop = startCheckpointRetry(c, "/nonexistent.wal", 10);
+    for (let i = 0; i < 5; i++) c.dirty = true;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(runs).toBe(3);
+    stop();
+  });
+
+  test("a refused checkpoint warns and is retried until it lands", async () => {
+    await withTempDb(async (db) => {
+      const logs: string[] = [];
+      const c = new Checkpointer(db.connection, undefined, {
+        warnAfterMs: 0,
+        log: (m) => logs.push(m),
+      });
+      const other = await holdWriteTransaction(db);
+      await db.connection.run("CREATE TABLE mine AS SELECT 1 AS x");
+      const stop = startCheckpointRetry(c, "/nonexistent.wal", 10);
+      c.dirty = true;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(c.failing).toBe(true);
+      expect(logs).toHaveLength(1);
+      expect(logs[0]).toContain("other write transactions");
+      await other.run("COMMIT");
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      stop();
+      expect(c.failing).toBe(false);
+      expect(logs[1]).toContain("succeeding again");
+      other.closeSync();
+    });
+  });
+
+  test("rows answered with 200 survive kill -9 before their checkpoint", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pa-checkpoint-kill-"));
+    const path = join(dir, "collector.duckdb");
+    const free = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
+    const quackPort = free.port;
+    await free.stop(true);
+    const proc = Bun.spawn([process.execPath, join(import.meta.dir, "../src/main.ts")], {
+      cwd: dir,
+      env: {
+        ...process.env,
+        COLLECTOR_HTTP_HOST: "127.0.0.1",
+        COLLECTOR_HTTP_PORT: "0",
+        COLLECTOR_DUCKDB_PATH: path,
+        COLLECTOR_QUACK_URI: `quack:127.0.0.1:${quackPort}`,
+      },
+      stdout: "pipe",
+      stderr: "inherit",
+    });
+    try {
+      let out = "";
+      for await (const chunk of proc.stdout) {
+        out += new TextDecoder().decode(chunk);
+        if (/listening on \S+\n/.test(out)) break;
+      }
+      const url = /listening on (\S+)/.exec(out)![1];
+      for (let i = 0; i < 5; i++) expect((await track(url, `m-${i}`)).status).toBe(200);
+      proc.kill("SIGKILL");
+      await proc.exited;
+      expect(statSync(`${path}.wal`).size).toBeGreaterThan(0);
+      const db = await openCollectorDb(path);
+      const rows = await db.connection.runAndReadAll("SELECT count(*)::INTEGER AS n FROM events");
+      expect(rows.getRowObjectsJS()[0]).toEqual({ n: 5 });
+      await db.close();
+    } finally {
+      proc.kill("SIGKILL");
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
 });
 
 describe("while the database opens", () => {
