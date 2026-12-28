@@ -24,7 +24,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
-- `@slopkit/web-analytics` depends on the published `@slopkit/analytics` version. 0.1.1 was published with `workspace:*`, which npm cannot install; the fix ships with the next version.
+- `@slopkit/web-analytics` depends on the published `@slopkit/analytics` version. 0.1.0, 0.1.1 and 0.2.0 name a version npm cannot install; use 0.2.1.
 - Fixed the web SDK counting one page view several times. Every `history.replaceState` sent a `page` event, and routers call it to save the scroll position, so three views on an Astro site were stored as eleven. A `page` event is now sent only when the address changes, query string and fragment included. Expect lower page counts from this version on; events already stored are not corrected.
 - Fixed `page` events carrying the previous page's title. Routers set the title after they change the address, and on back and forward only once the new page is fetched. After the first page of a load, the web SDK now sends a `page` event when the title changes, after 5 seconds if it does not, or early when the visitor moves on, leaves or hides the tab, or `flush` or `close` is called. The event keeps the time and address of the navigation. It has no `title` when it is sent early, before a page on another path has set one. `close` now sends what is still queued. Events already stored are not corrected.
 - Fixed the JavaScript SDKs losing events queued while a flush was in flight when the visitor left the page. The last flush no longer waits for the one before it.

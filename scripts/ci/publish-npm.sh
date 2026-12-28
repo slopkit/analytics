@@ -31,9 +31,14 @@ npmrc="${HOME}/.npmrc-analytics-publish"
     "$CI_SERVER_HOST" "$CI_JOB_TOKEN"
 } > "$npmrc"
 
-# npm does not resolve the workspace protocol, so name the real version.
+# npm does not resolve the workspace protocol, so name the real version. Not
+# with `npm pkg get`: inside a workspace it prints an object, not the version.
 cd "${CI_PROJECT_DIR}/packages/analytics"
-analytics_version="$(npm pkg get version | tr -d '"')"
+analytics_version="$(bun -e 'console.log(require("./package.json").version)')"
+[[ "$analytics_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || {
+  echo "not a version: ${analytics_version}" >&2
+  exit 1
+}
 cd "${CI_PROJECT_DIR}/packages/web-analytics"
 npm pkg set "dependencies.@slopkit/analytics=^${analytics_version}"
 
