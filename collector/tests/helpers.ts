@@ -27,7 +27,7 @@ export async function startCollector(
     COLLECTOR_DUCKDB_PATH: join(dir, "collector.duckdb"),
     ...env,
   });
-  const db = await openCollectorDb(cfg.duckdbPath);
+  const db = await openCollectorDb(cfg.duckdbPath, cfg.relay);
   await applyOptOut(db.connection, cfg.optOut);
   const http = startCollectorHttp(cfg, db);
   try {

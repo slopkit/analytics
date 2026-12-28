@@ -5,11 +5,12 @@ import triggersSql from "./triggers.sql" with { type: "text" };
 export type CollectorDb = {
   instance: DuckDBInstance;
   connection: DuckDBConnection;
-  triggersEnabled: boolean;
+  /** Persist writes relay_outbox itself: the relay is on and DuckDB took no triggers. */
+  fillsOutbox: boolean;
   close(): Promise<void>;
 };
 
-export async function openCollectorDb(path: string): Promise<CollectorDb> {
+export async function openCollectorDb(path: string, relay = true): Promise<CollectorDb> {
   const instance = await DuckDBInstance.create(path, {
     storage_compatibility_version: "v1.5.0",
   });
@@ -19,11 +20,11 @@ export async function openCollectorDb(path: string): Promise<CollectorDb> {
   await connection.run("SET variant_minimum_shredding_size = -1");
   await applySchema(connection);
   await migrateInstanceColumn(connection);
-  const triggersEnabled = await applyTriggers(connection);
+  const fillsOutbox = relay && !(await applyTriggers(connection));
   return {
     instance,
     connection,
-    triggersEnabled,
+    fillsOutbox,
     async close() {
       connection.closeSync();
     },

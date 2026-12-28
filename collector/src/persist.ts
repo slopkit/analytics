@@ -129,7 +129,7 @@ export async function insertEvents(
     stmt.bindVarchar(10, JSON.stringify(row.context ?? {}));
     stmt.bindVarchar(11, row.instance);
     await stmt.run();
-    if (!db.triggersEnabled) {
+    if (db.fillsOutbox) {
       await fillOutbox(db.connection, "/v1/batch", row.message_id, row.received_at, {
         batch: [
           {
@@ -185,7 +185,7 @@ export async function insertMetrics(
     stmt.bindVarchar(13, JSON.stringify(row.buckets));
     stmt.bindVarchar(14, row.instance);
     await stmt.run();
-    if (!db.triggersEnabled) {
+    if (db.fillsOutbox) {
       await fillOutbox(db.connection, "/v1/metrics", row.message_id, row.received_at, {
         metrics: [
           {
@@ -237,7 +237,7 @@ export async function insertSpans(
     stmt.bindVarchar(7, JSON.stringify(row.payload ?? {}));
     stmt.bindVarchar(8, row.instance);
     await stmt.run();
-    if (!db.triggersEnabled) {
+    if (db.fillsOutbox) {
       await fillOutbox(db.connection, "/v1/traces", row.message_id, row.received_at, {
         resourceSpans: [{ scopeSpans: [{ spans: [row.payload] }] }],
       });
@@ -268,7 +268,7 @@ export async function insertLogs(
     stmt.bindVarchar(4, JSON.stringify(row.payload ?? {}));
     stmt.bindVarchar(5, row.instance);
     await stmt.run();
-    if (!db.triggersEnabled) {
+    if (db.fillsOutbox) {
       await fillOutbox(db.connection, "/v1/logs", row.message_id, row.received_at, {
         resourceLogs: [{ scopeLogs: [{ logRecords: [row.payload] }] }],
       });
@@ -313,7 +313,7 @@ export async function insertCoverage(
     ];
     vals.forEach((v, i) => bindAny(stmt, i + 1, v));
     await stmt.run();
-    if (!db.triggersEnabled) {
+    if (db.fillsOutbox) {
       await fillOutbox(db.connection, "/v1/coverage", row.message_id, row.received_at, {
         coverage: [
           {
@@ -374,7 +374,7 @@ export async function insertProfiles(
     ];
     vals.forEach((v, i) => bindAny(stmt, i + 1, v));
     await stmt.run();
-    if (!db.triggersEnabled) {
+    if (db.fillsOutbox) {
       await fillOutbox(db.connection, "/v1/profiles", row.message_id, row.received_at, {
         profiles: [
           {
