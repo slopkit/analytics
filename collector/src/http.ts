@@ -47,6 +47,8 @@ const CORS_HEADERS = {
   "access-control-allow-headers": "authorization, content-type",
   "access-control-expose-headers": "retry-after",
 };
+/** How long a browser may skip the preflight. Chromium caps it at 2 hours. */
+const PREFLIGHT_HEADERS = { ...CORS_HEADERS, "access-control-max-age": "86400" };
 
 function isIngestCorsPath(pathname: string): boolean {
   return pathname === "/health" || pathname.startsWith("/v1/") || pathname === "/v1development/profiles";
@@ -131,7 +133,7 @@ export function startCollectorHttp(
     async fetch(req, srv) {
       const url = new URL(req.url);
       if (isIngestCorsPath(url.pathname) && req.method === "OPTIONS") {
-        return new Response(null, { status: 204, headers: CORS_HEADERS });
+        return new Response(null, { status: 204, headers: PREFLIGHT_HEADERS });
       }
       if (req.method === "GET" && url.pathname === "/health") {
         return withCors(new Response("ok"), url.pathname);
