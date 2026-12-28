@@ -34,6 +34,7 @@ describe("ingest CORS", () => {
         });
         expect(res.status).toBe(204);
         expectCors(res);
+        expect(res.headers.get("access-control-max-age")).toBe("86400");
       },
     );
   });
@@ -45,6 +46,7 @@ describe("ingest CORS", () => {
       });
       expect(health.status).toBe(200);
       expectCors(health);
+      expect(health.headers.has("access-control-max-age")).toBe(false);
 
       const posted = await fetch(`${url}/v1/track`, {
         method: "POST",
@@ -60,6 +62,7 @@ describe("ingest CORS", () => {
       });
       expect(posted.status).toBe(200);
       expectCors(posted);
+      expect(posted.headers.has("access-control-max-age")).toBe(false);
     });
   });
 });

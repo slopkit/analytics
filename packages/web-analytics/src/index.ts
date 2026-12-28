@@ -36,6 +36,10 @@ export type WebInstruments = {
 export type WebInitOptions = {
   writeKey?: string;
   host?: string;
+  /**
+   * How often the queue is sent. By default after 1 second and then every 5
+   * seconds. `0` sends it only on `flush` and when the page is hidden or left.
+   */
   flushIntervalMs?: number;
   fetchImpl?: FetchLike;
   /**
@@ -53,6 +57,12 @@ export type WebInitOptions = {
    */
   instruments?: WebInstruments;
 };
+
+/** Early, so a short visit does not depend on the request sent while leaving. */
+const FIRST_FLUSH_MS = 1_000;
+const FLUSH_INTERVAL_MS = 5_000;
+/** Browsers refuse `keepalive` requests over 64 KiB, headers included in some. */
+const KEEPALIVE_MAX_BYTES = 60_000;
 
 const off = () => {};
 
@@ -87,6 +97,7 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
   const host = resolveHost(opts.host);
   const identity = createIdentity({ cookies: opts.cookies });
   identity.touchSession();
+  const fetchImpl = opts.fetchImpl ?? fetch;
   let page: PageBinding = { settle: off, unbind: off };
   // Bound before createAnalytics binds the same events to send the queue:
   // listeners run in that order, so a waiting page is still in time.
@@ -94,8 +105,13 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
   current = decorate(createAnalytics({
     host,
     writeKey: opts.writeKey,
-    flushIntervalMs: opts.flushIntervalMs,
-    fetchImpl: opts.fetchImpl,
+    flushIntervalMs: opts.flushIntervalMs ?? 0,
+    // A refused batch stays in the queue and only grows, so send it without.
+    fetchImpl: (input, request) => fetchImpl(input, {
+      ...request,
+      keepalive: request?.keepalive &&
+        new TextEncoder().encode(String(request.body)).length <= KEEPALIVE_MAX_BYTES,
+    }),
   }), identity);
   const on = (name: keyof WebInstruments) => opts.instruments?.[name] !== false;
   const client = current;
@@ -124,6 +140,15 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
   const unbindErrors = on("errors") ? bindErrors(client) : off;
   const unbindClicks = on("clicks") ? bindClicks(client, identity) : off;
   const innerFlush = current.flush;
+  let flushTimer: ReturnType<typeof setTimeout> | undefined;
+  const flushAfter = (ms: number) => {
+    flushTimer = setTimeout(() => {
+      void innerFlush().catch(off);
+      flushAfter(FLUSH_INTERVAL_MS);
+    }, ms);
+    (flushTimer as { unref?: () => void }).unref?.();
+  };
+  if (opts.flushIntervalMs === undefined) flushAfter(FIRST_FLUSH_MS);
   current.flush = () => {
     page.settle();
     return innerFlush();
@@ -140,6 +165,7 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
     unbindForms();
     unbindErrors();
     unbindClicks();
+    clearTimeout(flushTimer);
     // Closing stops the timer that would send the page just settled.
     void innerFlush().catch(off);
     innerClose();
