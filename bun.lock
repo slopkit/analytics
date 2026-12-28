@@ -32,7 +32,7 @@
     },
     "packages/web-analytics": {
       "name": "@slopkit/web-analytics",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@slopkit/analytics": "workspace:*",
       },
