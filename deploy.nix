@@ -39,7 +39,11 @@
           COLLECTOR_QUACK_PROXY = "0";
           COLLECTOR_CLIENT_IP_HEADER = "cf-connecting-ip";
           COLLECTOR_COUNTRY_HEADER = "cf-ipcountry";
-          COLLECTOR_PANEL_NOTIFY_URLS = "slopkit:http://panel.rig-analytics.svc.cluster.local/internal/notify";
+          # Return freed memory to the system. Each panel refresh copies whole
+          # tables on many threads, and glibc and DuckDB's jemalloc kept what
+          # those threads freed: 2.4 GiB held with 34 MB in use. Both are needed.
+          MALLOC_ARENA_MAX = "2";
+          DUCKDB_JE_MALLOC_CONF = "dirty_decay_ms:1000,muzzy_decay_ms:0,narenas:2";
         };
       };
     };
