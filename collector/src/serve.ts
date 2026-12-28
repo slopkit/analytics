@@ -35,7 +35,7 @@ export async function startCollector(env: Record<string, string | undefined> = p
   const opened = Date.now();
   let db;
   try {
-    db = await openCollectorDb(cfg.duckdbPath);
+    db = await openCollectorDb(cfg.duckdbPath, cfg.relay);
   } finally {
     starting.stop();
   }

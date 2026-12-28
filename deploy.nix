@@ -37,6 +37,7 @@
           COLLECTOR_SALT_PATH = "/tmp/visitor.salt";
           COLLECTOR_QUACK_URI = "quack:0.0.0.0:9494";
           COLLECTOR_QUACK_PROXY = "0";
+          COLLECTOR_RELAY = "0"; # no upstream, so keep no second copy to relay
           COLLECTOR_CLIENT_IP_HEADER = "cf-connecting-ip";
           COLLECTOR_COUNTRY_HEADER = "cf-ipcountry";
           # Return freed memory to the system. Each panel refresh copies whole

@@ -65,7 +65,7 @@ A sample-based CPU profile: stacks (frames, leaf first) with a value each, a sam
 _Avoid_: trace, metric, flame graph
 
 **Relay**:
-Forwarding `relay_outbox` rows (path + body) to an upstream collector, unless opt-out is on. DuckDB insert triggers create those rows. The loop does not know which domain table produced a row.
+Forwarding `relay_outbox` rows (path + body) to an upstream collector, unless opt-out is on. `COLLECTOR_RELAY=0` keeps no such rows. DuckDB insert triggers create those rows. The loop does not know which domain table produced a row.
 _Avoid_: replication, sync, Quack attach, per-event filter
 
 **Change stream**:

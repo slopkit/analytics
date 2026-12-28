@@ -220,6 +220,18 @@ npm i @slopkit/analytics
 
 A 200 body is `{"success":true}`.
 
+## Relay
+
+The collector keeps a copy of every stored row in `relay_outbox`, so it can send them to an upstream collector. Rows stored before an upstream is set are sent once it is.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `COLLECTOR_UPSTREAM_URL` | empty | upstream collector's root URL; empty sends nothing and keeps the rows |
+| `COLLECTOR_UPSTREAM_WRITE_KEY` | empty | write key the upstream collector expects |
+| `COLLECTOR_RELAY` | `1` | `0` writes no outbox rows |
+
+Set `COLLECTOR_RELAY=0` only on a collector that never gets an upstream, such as the hosted one. Rows stored while it is off are never relayed, even if you turn it on later. Rows already in the outbox stay there. The collector refuses to start when `COLLECTOR_RELAY` is off and `COLLECTOR_UPSTREAM_URL` is set.
+
 ## Ingest limits
 
 The write key is public in browser SDKs, so ingest is rate-limited per key and per client source. Both limits are on by default.

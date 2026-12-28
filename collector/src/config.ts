@@ -38,6 +38,8 @@ export type CollectorConfig = {
   saltPath: string | undefined;
   /** Addresses whose cookieless visits are not stored. */
   ignoreIps: BlockList;
+  /** Off: no relay_outbox rows are written, so nothing can be relayed later. */
+  relay: boolean;
   upstreamUrl: string;
   upstreamWriteKey: string;
   optOut: boolean;
@@ -71,6 +73,13 @@ export function loadConfig(
     : DEFAULT_HISTOGRAM_BOUNDS;
   const opt = (env.COLLECTOR_OPT_OUT ?? "").toLowerCase();
   const proxy = (env.COLLECTOR_QUACK_PROXY ?? "").toLowerCase();
+  const relayRaw = (env.COLLECTOR_RELAY ?? "").toLowerCase();
+  const relay = !(relayRaw === "0" || relayRaw === "false" || relayRaw === "no");
+  if (!relay && env.COLLECTOR_UPSTREAM_URL) {
+    throw new Error(
+      "COLLECTOR_RELAY is off but COLLECTOR_UPSTREAM_URL is set; unset one of them",
+    );
+  }
   const trust = (env.COLLECTOR_TRUST_PROXY ?? "").toLowerCase();
 
   const defaultInstance = assertInstanceName(env.COLLECTOR_INSTANCE ?? "local");
@@ -112,6 +121,7 @@ export function loadConfig(
     countryHeader: (env.COLLECTOR_COUNTRY_HEADER ?? "").trim().toLowerCase(),
     saltPath: env.COLLECTOR_SALT_PATH || defaultSaltPath(duckdbPath),
     ignoreIps: parseIpList(env.COLLECTOR_IGNORE_IPS, "COLLECTOR_IGNORE_IPS"),
+    relay,
     upstreamUrl: env.COLLECTOR_UPSTREAM_URL ?? "",
     upstreamWriteKey: env.COLLECTOR_UPSTREAM_WRITE_KEY ?? "",
     optOut: opt === "1" || opt === "true" || opt === "yes",
