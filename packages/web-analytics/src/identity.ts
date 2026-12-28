@@ -75,13 +75,15 @@ function pageContext(signals: object): Record<string, unknown> {
 
 export function createIdentity(opts: { cookies?: boolean } = {}): Identity {
   const useCookies = opts.cookies === true;
-  const store = useCookies ? cookieStore : memoryStore();
+  let store = useCookies ? cookieStore : memoryStore();
   const storedAnonymousId = store.read(ANONYMOUS_COOKIE);
   const anonymousId = storedAnonymousId ?? uuid();
   const anonymousWrite = storedAnonymousId
     ? { ok: true }
     : store.write(ANONYMOUS_COOKIE, anonymousId, { maxAge: YEAR });
   const ephemeral = !useCookies || !anonymousWrite.ok;
+  // The browser blocks cookies: keep the session for this page load instead.
+  if (!anonymousWrite.ok) store = memoryStore();
   const signals = browserSignals();
 
   const now = Date.now();

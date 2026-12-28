@@ -195,6 +195,39 @@ describe("web identity", () => {
     dom.uninstall();
   });
 
+  for (const [how, blocked] of [
+    ["ignores the write", { cookieWritable: false }],
+    ["throws", { cookieThrows: true }],
+  ] as const) {
+    test(`blocked cookies keep the session for the page load when the browser ${how}`, () => {
+      const dom = installDom(blocked);
+      const originalNow = Date.now;
+      const start = 1_700_000_000_000;
+      let now = start;
+      Date.now = () => now;
+      try {
+        const identity = createIdentity({ cookies: true });
+        now = start + 60_000;
+        identity.touchSession();
+        expect(identity.sessionStarted).toBe(start);
+        now = start + 1_801_000;
+        identity.touchSession();
+        expect(identity.sessionStarted).toBe(now);
+        const rolledOver = now;
+        now += 60_000;
+        identity.touchSession();
+        expect(identity.sessionStarted).toBe(rolledOver);
+        expect(identity.eventContext()).toMatchObject({ anonymousIdScope: "page" });
+        expect(identity.eventContext()).not.toHaveProperty("cookieless");
+        expect(identity.metricAttributes()).toMatchObject({ anonymousIdScope: "page" });
+        expect(identity.metricAttributes()).not.toHaveProperty("cookieless");
+      } finally {
+        Date.now = originalNow;
+        dom.uninstall();
+      }
+    });
+  }
+
   test("a late metric signal rolls over and refreshes the session cookie", () => {
     const dom = installDom();
     const originalNow = Date.now;
