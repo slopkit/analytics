@@ -241,9 +241,9 @@ export function startCollectorHttp(
         try {
           await ensureSchemaOnce(resolved.instance);
           if (ingest.accepted > 0) {
-            // Never fails the request: the rows are stored already, and a
-            // 5xx here made every SDK resend the batch.
-            await checkpointer.run();
+            // The timer checkpoints: the rows are stored already, so the
+            // sender must not wait for it.
+            checkpointer.dirty = true;
             if (ingest.inserted > 0) {
               await changes.record(resolved.instance, ingest.tables ?? [ingest.table]);
             }

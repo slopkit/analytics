@@ -19,9 +19,10 @@ export type CheckpointerOptions = {
 };
 
 /**
- * Checkpoints after an ingest without ever failing it: the rows are stored
- * already. Before, a refused CHECKPOINT answered the ingest 503, every SDK
- * resent the batch, and the WAL grew by gigabytes a day.
+ * Checkpoints between ingests, never inside one: the rows are in the WAL when
+ * the request is answered, and a start replays it. Before, a refused CHECKPOINT
+ * answered the ingest 503, every SDK resent the batch, and the WAL grew by
+ * gigabytes a day.
  *
  * DuckDB refuses CHECKPOINT while a write transaction on another connection
  * is open. The collector writes on one connection, so the other one is a
@@ -33,6 +34,8 @@ export type CheckpointerOptions = {
  * collector replays and truncates the WAL.
  */
 export class Checkpointer {
+  /** Rows were stored since the last checkpoint started. */
+  dirty = false;
   private failingSince: number | undefined;
   private warned = false;
   private nextWarnAt: number;
@@ -84,6 +87,8 @@ export class Checkpointer {
   }
 
   private async attempt(): Promise<CheckpointResult> {
+    // Before the checkpoint, so rows stored while it runs get the next one.
+    this.dirty = false;
     try {
       await this.connection.run("CHECKPOINT");
       if (this.warned) this.log(`checkpoint: succeeding again after ${this.seconds()} s`);
@@ -132,7 +137,7 @@ export async function describeQuackQueries(connection: DuckDBConnection): Promis
     .join(" | ");
 }
 
-/** How often to retry while checkpoints are refused or the WAL is large. */
+/** How often to checkpoint new rows, and to retry a refused checkpoint. */
 export const CHECKPOINT_RETRY_MS = 5_000;
 
 export function checkpointRetryNeeded(
@@ -148,13 +153,13 @@ export function checkpointRetryNeeded(
 }
 
 /**
- * Ingest retries a refused checkpoint, but a quiet collector does not. Retry
- * on a timer while the last attempt was refused, so the checkpoint lands as
- * soon as the blocker ends and a lasting one is warned about on time, and
- * collapse the WAL a crash left as soon as the replay has applied it.
+ * One checkpoint per interval for all rows stored in it, so no request waits
+ * for one. Also retry while the last attempt was refused, so the checkpoint
+ * lands as soon as the blocker ends and a lasting one is warned about on time,
+ * and collapse the WAL a crash left as soon as the replay has applied it.
  */
 export function startCheckpointRetry(
-  checkpointer: Pick<Checkpointer, "run" | "failing">,
+  checkpointer: Pick<Checkpointer, "run" | "failing" | "dirty">,
   walPath: string | undefined,
   intervalMs = CHECKPOINT_RETRY_MS,
   warnAtBytes = WARN_WAL_BYTES,
@@ -162,7 +167,7 @@ export function startCheckpointRetry(
   if (!walPath) return () => {};
   void checkpointer.run();
   const timer = setInterval(() => {
-    if (checkpointer.failing || checkpointRetryNeeded(walPath, warnAtBytes)) {
+    if (checkpointer.dirty || checkpointer.failing || checkpointRetryNeeded(walPath, warnAtBytes)) {
       void checkpointer.run();
     }
   }, intervalMs);
