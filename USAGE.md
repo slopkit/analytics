@@ -201,8 +201,8 @@ Pass `cookies: true` to count returning visitors:
 The package then keeps the anonymous id, the session start and the identified
 user in first-party cookies (`sk_anonymous_id`, `sk_session_started`,
 `sk_user_id`), and the collector stores the visitor's IP address. If the browser
-refuses the cookies, events and metrics carry `anonymousIdScope: "page"` and an id
-that lasts for one page load.
+refuses the cookies, events and metrics carry `anonymousIdScope: "page"`, and the
+id and the session last for one page load.
 
 Without this option, cookies from an earlier version are ignored, not deleted.
 They expire on their own, `sk_anonymous_id` and `sk_user_id` a year after they
