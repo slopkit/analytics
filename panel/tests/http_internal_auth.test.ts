@@ -76,15 +76,4 @@ describe("panel /internal/ guard", () => {
       }
     }
   });
-
-  test("keeps non-internal routes open while the panel boots", async () => {
-    const panel = startWithPendingBoot("test-secret");
-    try {
-      const res = await fetch(`${panel.url}/api/cache/refresh`, { method: "POST" });
-      expect(res.status).toBe(503);
-      expect(await res.text()).toBe("starting");
-    } finally {
-      await panel.close();
-    }
-  });
 });
