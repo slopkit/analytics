@@ -308,13 +308,12 @@ impl Analytics {
         match request.json(&body).send().await {
             Ok(response) if response.status().is_success() => Ok(()),
             Ok(response) => {
-                if response.status().as_u16() >= 500 {
+                // 429: the collector's rate limit, which stores nothing.
+                let status = response.status().as_u16();
+                if status == 429 || status >= 500 {
                     failed.extend(items.iter().map(clone_queued));
                 }
-                Err(AnalyticsError(format!(
-                    "{path} {}",
-                    response.status().as_u16()
-                )))
+                Err(AnalyticsError(format!("{path} {status}")))
             }
             Err(err) => {
                 failed.extend(items.iter().map(clone_queued));
@@ -481,6 +480,52 @@ mod limits {
         }
         assert!(analytics.flush().await.is_err());
         assert_eq!(analytics.queued(), 3);
+    }
+
+    /// A collector that answers one request with `status`.
+    fn answers_once(status: &'static str) -> String {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let host = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = BufReader::new(stream.try_clone().unwrap());
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                request.read_line(&mut line).unwrap();
+                if line.trim().is_empty() {
+                    break;
+                }
+                if let Some((name, value)) = line.split_once(':') {
+                    if name.eq_ignore_ascii_case("content-length") {
+                        length = value.trim().parse().unwrap();
+                    }
+                }
+            }
+            request.read_exact(&mut vec![0; length]).unwrap();
+            write!(
+                stream,
+                "HTTP/1.1 {status}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+            )
+            .unwrap();
+        });
+        host
+    }
+
+    #[tokio::test]
+    async fn a_rate_limited_batch_waits_for_the_next_flush_and_a_refused_one_does_not() {
+        for (status, kept) in [("429 Too Many Requests", 1), ("400 Bad Request", 0)] {
+            let analytics = create_analytics(AnalyticsOptions {
+                host: answers_once(status),
+                timeout_ms: Some(5_000),
+                ..Default::default()
+            });
+            track(&analytics, 0);
+            let error = analytics.flush().await.unwrap_err();
+            assert_eq!(error.0, format!("/v1/batch {}", &status[..3]));
+            assert_eq!(analytics.queued(), kept, "{status}");
+        }
     }
 
     #[tokio::test]
