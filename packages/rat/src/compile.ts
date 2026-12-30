@@ -26,14 +26,18 @@ export function ratRuntimeName(id: RatCompileId): string {
   return `${ratArtifactName(id)}.runtime`;
 }
 
-export function ratCompileArgv(id: RatCompileId, outDir: string): string[] {
+export function ratCompileArgv(
+  id: RatCompileId,
+  outDir: string,
+  entry = "packages/rat/src/cli.ts",
+): string[] {
   return [
     "bun",
     "build",
     "--compile",
     `--target=${BUN_TARGET[id]}`,
     `--outfile=${join(outDir, ratArtifactName(id))}`,
-    "packages/rat/src/cli.ts",
+    entry,
   ];
 }
 

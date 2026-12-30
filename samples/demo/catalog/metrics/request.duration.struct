@@ -1,4 +1,0 @@
-STRUCT(
-  method VARCHAR,
-  route VARCHAR
-)

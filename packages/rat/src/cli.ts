@@ -1,10 +1,9 @@
 #!/usr/bin/env bun
-import { existsSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { startCollector } from "../../../collector/src/serve.ts";
-import { collectorEnv, panelEnv } from "./env.ts";
+import { collectorEnv } from "./env.ts";
 import { initRepo } from "./init.ts";
-import { productRoot } from "./paths.ts";
+import { runPanel } from "./panel.ts";
 import { commandPath, createCliTelemetry, shouldSkip } from "../../analytics/src/cli.ts";
 import pkg from "../package.json";
 
@@ -22,8 +21,8 @@ export type RatIo = {
 };
 
 const USAGE = `rat              the collector
-rat panel        start the local panel
-rat init [dir]   copy the template into a panel repo
+rat init [dir]   make a panel repo: config, pages and queries
+rat panel        serve the panel repo in this directory with gawk (Linux x86-64)
 rat analytics [on|off]   show or change anonymous telemetry
 `;
 
@@ -50,22 +49,7 @@ export async function runRat(args: string[], io: RatIo): Promise<number> {
   }
   process.chdir(io.cwd);
   if (cmd === "panel") {
-    applyEnv(panelEnv(io.cwd, io.env));
-    const sibling = process.env.RAT_PANEL ?? join(dirname(process.execPath), "rat-panel");
-    if (existsSync(sibling)) {
-      const proc = Bun.spawn([sibling], {
-        cwd: io.cwd,
-        env: process.env,
-        stdout: "inherit",
-        stderr: "inherit",
-        stdin: "inherit",
-      });
-      return proc.exited;
-    }
-    const { startPanel } = await import(join(productRoot(), "panel/src/serve.ts"));
-    startPanel(process.env);
-    io.onServing?.();
-    return stayAlive();
+    return runPanel({ cwd: io.cwd, env: io.env, stderr, onServing: io.onServing });
   }
   if (!cmd || cmd === "collector") {
     applyEnv(collectorEnv(io.cwd, io.env));
@@ -106,7 +90,8 @@ if (import.meta.main) {
     await telemetry.run(seen, command, () =>
       runRat(args, {
         cwd: process.cwd(),
-        env: process.env,
+        // gawk has telemetry of its own; `rat analytics off` turns off both.
+        env: telemetry.enabled() ? process.env : { ...process.env, SLOPKIT_ANALYTICS: "off" },
         stdout: process.stdout,
         stderr: process.stderr,
         onServing,

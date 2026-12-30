@@ -1,4 +1,0 @@
-STRUCT(
-  label VARCHAR,
-  path VARCHAR
-)

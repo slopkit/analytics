@@ -1,7 +1,7 @@
 {
   "name": "@slopkit/rat",
   "version": "0.1.0",
-  "description": "Local collector CLI. Reports on users. Starts the panel and inits a pages repo.",
+  "description": "Local collector CLI. Reports on users. Makes a panel repo and starts gawk in it.",
   "type": "module",
   "bin": {
     "rat": "./src/cli.ts"

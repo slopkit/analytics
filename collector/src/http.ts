@@ -1,11 +1,9 @@
-import type { FetchLike } from "./fetch_like.ts";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import { Checkpointer, describeQuackQueries, startCheckpointRetry } from "./checkpoint.ts";
 import { ChangeLog, changeStreamResponse } from "./changes.ts";
 import { clientInfo, ignoresIp, type ClientInfo } from "./client_info.ts";
 import type { CollectorConfig } from "./config.ts";
 import type { CollectorDb } from "./db.ts";
-import { notifyInstancePanels } from "./notify.ts";
 import { parseOtlpLogs, parseOtlpMetrics, parseOtlpTraces } from "./otel.ts";
 import {
   coverageFromLogRecord,
@@ -77,7 +75,6 @@ function tooMany(retryAfterSec: number): Response {
 export function startCollectorHttp(
   cfg: CollectorConfig,
   db: CollectorDb,
-  fetchImpl: FetchLike = fetch,
   ensureSchema: (
     connection: DuckDBConnection,
     instance: string,
@@ -90,7 +87,6 @@ export function startCollectorHttp(
       cfg.defaultInstance,
       ...cfg.writeKeyDigests.map((entry) => entry.instance),
       ...cfg.quackTokens.keys(),
-      ...cfg.panelNotifyUrls.keys(),
     ]),
   ];
   const keyLimiter = createRateLimiter({ ratePerSec: cfg.rateLimitPerKey });
@@ -247,14 +243,6 @@ export function startCollectorHttp(
             if (ingest.inserted > 0) {
               await changes.record(resolved.instance, ingest.tables ?? [ingest.table]);
             }
-            // Not awaited: a panel that is down or busy must not hold or fail
-            // the ingest. The notify only speeds up the panel's refresh.
-            void notifyInstancePanels(
-              cfg.panelNotifyUrls,
-              resolved.instance,
-              fetchImpl,
-              { internalToken: cfg.panelInternalToken },
-            );
           }
           return Response.json({ success: true });
         } catch {

@@ -12,6 +12,7 @@ describe("install.sh", () => {
     expect(sh).toContain("rat-darwin-arm64");
     expect(sh).toContain("rat-darwin-x64");
     expect(sh).toContain("packages/generic/rat/");
+    expect(sh).toContain("https://gawk.slopkit.dev/install.sh");
     expect(sh).not.toContain("bun run");
     expect(sh).not.toContain("bun install");
   });
