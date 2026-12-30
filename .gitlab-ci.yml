@@ -60,6 +60,30 @@ check:types:
   script:
     - nix shell nixpkgs#bun nixpkgs#nodejs_26 -c sh -euc 'bun install --frozen-lockfile && bun run check'
 
+# A repo from `rat init`, on the released gawk and the collector of this commit:
+# every query of the template has rows and Promote works.
+check:panel-repo:
+  stage: check
+  tags: [nix]
+  needs: []
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: &panel-repo-inputs
+        - collector/**/*
+        - packages/rat/**/*
+        - template/**/*
+        - scripts/seed.ts
+        - scripts/ci/prepare-bun.sh
+        - bun.lock
+        - .gitlab-ci.yml
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
+      changes: *panel-repo-inputs
+  before_script:
+    - . scripts/ci/prepare-bun.sh
+  script:
+    - curl -fsSL --retry 5 https://gawk.slopkit.dev/install.sh | GAWK_INSTALL_DIR="$CI_PROJECT_DIR/.gawk" sh
+    - RAT_GAWK="$CI_PROJECT_DIR/.gawk/gawk" bash scripts/with-libstdcxx bun test packages/rat
+
 .publish_collector_bun:
   tags:
     - nix
@@ -86,7 +110,7 @@ publish-collector:
   # Only when something the binaries are built from changed: the collector,
   # the SDKs `build:sdk` bundles into it, and the toolchain inputs. Each run
   # uploads about 1.6 GB to the package registry, and a main pipeline that
-  # touches only docs, the panel or the Rust crate has nothing new to publish.
+  # touches only docs, rat or the Rust crate has nothing new to publish.
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       changes:
@@ -139,24 +163,9 @@ publish-rat:
         - .gitlab-ci.yml
         - scripts/ci/*
         - packages/rat/**/*
+        - template/**/*
         - scripts/compile-rat.ts
         - install.sh
-
-publish_panel:
-  extends: .push:ci-before
-  stage: deploy
-  needs: ["wait"]
-  interruptible: false
-  variables:
-    CONTAINER_RUNTIME: podman
-    CONTAINER_PLATFORM: linux/amd64
-    DOCKER_REGISTRY: $CI_REGISTRY_IMAGE
-  script:
-    - bash deploy/publish-panel-image.sh
-    - bash deploy/publish-panel-ui.sh
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "web"
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
 # Run Protector's check on the Nix runner, as slopkit/cram does: the Execution
 # Shell is substituted from cache.slopkit.dev, which other runners cannot use.

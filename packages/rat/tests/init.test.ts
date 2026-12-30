@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runRat } from "../src/cli.ts";
@@ -20,7 +20,8 @@ describe("rat init", () => {
     expect(code).toBe(0);
     expect(existsSync(join(dest, "catalog/events/Signed Up.struct"))).toBe(true);
     expect(existsSync(join(dest, "queries/events_counts.sql"))).toBe(true);
-    expect(existsSync(join(dest, "components/Chart.tsx"))).toBe(true);
+    expect(existsSync(join(dest, "config.yaml"))).toBe(true);
+    expect(existsSync(join(dest, "pages/infer.mdx"))).toBe(true);
     expect(existsSync(join(dest, "data/.gitkeep"))).toBe(true);
     expect(existsSync(join(dest, ".gitignore"))).toBe(true);
     expect(existsSync(join(dest, ".git"))).toBe(true);
@@ -51,5 +52,24 @@ describe("rat init", () => {
     });
     expect(code).not.toBe(0);
     expect(logs.join("")).toMatch(/already/i);
+  });
+
+  test("replaces no file of the directory", async () => {
+    const dest = emptyDir();
+    mkdirSync(join(dest, "pages"));
+    writeFileSync(join(dest, "pages/events.mdx"), "mine");
+    const io = { cwd: dest, env: process.env, stdout: { write: () => {} } };
+    expect(await runRat(["init"], io)).toBe(1);
+    expect(readFileSync(join(dest, "pages/events.mdx"), "utf8")).toBe("mine");
+  });
+
+  test("adds the store to an existing .gitignore", async () => {
+    const dest = emptyDir();
+    writeFileSync(join(dest, ".gitignore"), "mine");
+    const io = { cwd: dest, env: process.env, stdout: { write: () => {} } };
+    expect(await runRat(["init"], io)).toBe(0);
+    const lines = readFileSync(join(dest, ".gitignore"), "utf8").split("\n");
+    expect(lines).toContain("mine");
+    expect(lines).toContain("*.duckdb");
   });
 });

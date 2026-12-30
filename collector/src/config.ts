@@ -26,8 +26,6 @@ export type CollectorConfig = {
   writeKeyDigests: WriteKeyDigest[];
   quackTokens: Map<string, string>;
   instanceByQuackToken: Map<string, string>;
-  panelNotifyUrls: Map<string, string>;
-  panelInternalToken: string;
   servedQuackToken: string;
   quackUri: string;
   quackProxy: boolean;
@@ -45,7 +43,6 @@ export type CollectorConfig = {
   optOut: boolean;
   relayIntervalMs: number;
   histogramBounds: number[];
-  panelNotifyUrl: string;
   flushIntervalMs: number;
   rateLimitPerKey: number;
   rateLimitPerSource: number;
@@ -95,10 +92,6 @@ export function loadConfig(
   if (!servedQuackToken) {
     throw new Error("served Quack token must be present in COLLECTOR_QUACK_TOKENS");
   }
-  const panelNotifyUrls = parseInstanceMap(env.COLLECTOR_PANEL_NOTIFY_URLS);
-  if (panelNotifyUrls.size === 0 && env.COLLECTOR_PANEL_NOTIFY_URL) {
-    panelNotifyUrls.set(defaultInstance, env.COLLECTOR_PANEL_NOTIFY_URL);
-  }
 
   const writeKeyDigests = digestWriteKeys(writeKeys);
   const duckdbPath = env.COLLECTOR_DUCKDB_PATH ?? "collector.duckdb";
@@ -111,8 +104,6 @@ export function loadConfig(
     writeKeyDigests,
     quackTokens,
     instanceByQuackToken: invertMap(quackTokens),
-    panelNotifyUrls,
-    panelInternalToken: env.COLLECTOR_PANEL_INTERNAL_TOKEN ?? "",
     servedQuackToken,
     quackUri: env.COLLECTOR_QUACK_URI ?? "quack:localhost",
     quackProxy: proxy === "1" || proxy === "true" || proxy === "yes",
@@ -128,7 +119,6 @@ export function loadConfig(
     relayIntervalMs: Number(env.COLLECTOR_RELAY_INTERVAL_MS ?? 2000),
     histogramBounds:
       histogramBounds.length > 0 ? histogramBounds : DEFAULT_HISTOGRAM_BOUNDS,
-    panelNotifyUrl: env.COLLECTOR_PANEL_NOTIFY_URL ?? "",
     flushIntervalMs: Number(env.COLLECTOR_FLUSH_INTERVAL_MS ?? 1000),
     rateLimitPerKey: parseRateLimit(
       env.COLLECTOR_RATE_LIMIT_PER_KEY,

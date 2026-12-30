@@ -6,7 +6,7 @@ Leftovers from the instance-isolation review (2026-09-15). The plan itself is im
 
 DuckDB 1.5.5 talks Quack as `application/octet-stream` and does not put the token on HTTP (`Authorization`, `?token=`, or `x-quack-token`). The proxy now forwards those frames with the served token, and localhost Quack answers 200, but the native client still reports `quack attach failed`.
 
-Local default is `COLLECTOR_QUACK_PROXY` off, so a laptop panel ATTACHes Quack directly (or falls back to the collector file). Shared deploy multiplexes ingest and Quack on `:80`. Until this handshake works, the hosted panel cannot ATTACH over the proxy.
+The default is `COLLECTOR_QUACK_PROXY` off, and gawk attaches to the Quack port (`quackUri`). Until this handshake works, no panel can ATTACH over the proxy, and Quack serves only the default instance's token, so products that share a collector cannot get tokens of their own.
 
 Do not treat text-SQL ACL as coverage for that path. Binary frames skip `allowQuackSql`. Isolation there is filtered views plus who can reach the collector.
 
@@ -22,14 +22,12 @@ Production ingest now requires a mapped write key. Pass `writeKey` to `createAna
 
 ## Isolation docs that drifted
 
-The 2026-09-14 spec still says `PANEL_INSTANCE` defaults to the repo directory name and lists the old reserved set. Runtime defaults to `local` and also reserves `_src`, `temp`, `system`, `memory`. The 2026-09-13 design still promises raw `collector.events` stays queryable.
+The 2026-09-13 and 2026-09-14 specs describe a panel in this repo; gawk replaced it. The 2026-09-14 spec lists the old reserved set of instance names; the collector also reserves `_src`, `temp`, `system`, `memory`. The 2026-09-13 design still promises raw `collector.events` stays queryable.
 
 ## Later
 
 - Typecheck script (`tsc --noEmit` or equivalent). Span/log `instance` already uses the stamped-row pattern; nothing in CI would catch the next miss.
-- Drop dead `CollectorConfig.panelNotifyUrl`.
 - `invertMap` should throw on duplicate values, or say why it cannot happen.
 - `migrateInstanceColumn` should probe `information_schema.columns` and backfill `defaultInstance`, not swallow every `ALTER` and hardcode `'local'`.
 - `proxyQuack` buffers the whole body. Stream again if large frames matter.
 - `bind_instance.test.ts` should close DuckDB handles in `try/finally`.
-- `sql_names.test.ts` should walk `panel/src/**` and MDX pages, not only infer/catalog plus `queries/`.
