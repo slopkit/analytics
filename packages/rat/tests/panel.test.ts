@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { initRepo } from "../src/init.ts";
 import { collectorUrls, runPanel } from "../src/panel.ts";
+import { cleanEnv } from "./clean-env.ts";
 
 const root = join(import.meta.dir, "../../..");
 const cli = join(import.meta.dir, "../src/cli.ts");
@@ -72,7 +73,7 @@ describe.skipIf(!process.env.RAT_GAWK)("a repo from rat init, on gawk", () => {
   const collector = `http://127.0.0.1:${http}`;
   const base = `http://127.0.0.1:${panel}`;
   const env = {
-    ...process.env,
+    ...cleanEnv(),
     COLLECTOR_HTTP_PORT: String(http),
     COLLECTOR_QUACK_URI: `quack:127.0.0.1:${quack}`,
     GAWK_HTTP_PORT: String(panel),

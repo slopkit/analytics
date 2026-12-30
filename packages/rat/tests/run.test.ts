@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { cleanEnv } from "./clean-env.ts";
 
 const cli = join(import.meta.dir, "../src/cli.ts");
 
@@ -27,7 +28,7 @@ describe("rat", () => {
     const proc = Bun.spawn([process.execPath, cli], {
       cwd: dest,
       env: {
-        ...process.env,
+        ...cleanEnv(),
         COLLECTOR_HTTP_PORT: "0",
         COLLECTOR_DUCKDB_PATH: join(dest, "collector.duckdb"),
       },
