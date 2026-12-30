@@ -1,6 +1,6 @@
 # Product analytics
 
-Local-first event collection with an optional uplink to our collector, and a git-native panel on each instance.
+Local-first event collection with an optional uplink to our collector. Gawk serves the dashboards.
 
 ## Language
 
@@ -9,15 +9,15 @@ The process that accepts Segment-shaped events and OTLP, writes DuckDB, and may 
 _Avoid_: ingest, agent, sidecar, server
 
 **Rat**:
-The collector binary. A bare `rat` is the collector. `rat panel` starts the local panel. `rat init` copies the template into a panel repo. Users install the published binary, not bun.
+The collector binary. A bare `rat` is the collector. `rat init` copies the template into a panel repo. `rat panel` starts gawk in it. Users install the published binary, not bun.
 _Avoid_: `bun run`, wrapping or spawning a separate collector process, telling people to clone slopkit/analytics to run locally
 
 **Panel**:
-The Bun process that attaches to an instance's DuckDB over Quack, materializes named queries, and serves MDX dashboards.
-_Avoid_: studio, warehouse, BI tool, frontend, Evidence
+The gawk process that attaches to a collector over Quack, runs the named queries of a panel repo, and serves its pages. Gawk is its own product (`slopkit/gawk`); this repo only writes the panel repo and starts it.
+_Avoid_: studio, warehouse, BI tool, frontend, Evidence, "our panel" for code that lives in gawk
 
 **Instance**:
-One panel, that panel's working tree and cache, and one slice of collector data. Every domain row is stamped `instance`. Locally the instance also owns the collector and the DuckDB file. On our infra, many instances share one collector and one file. The name is a DuckDB schema on the collector (`roast`, `root`) and the panel catalog. The panel emits `USE <instance>.collector` on startup. Each instance has collector views that expose only its rows (root is unfiltered). The panel exposes them as `<instance>.collector.events`. Authored SQL is `FROM events`. Tokenless binary Quack frames rely on filtered views and network placement; text SQL requires a mapped HTTP token and passes an allow-list.
+One product's slice of collector data. Every domain row is stamped `instance`. Locally there is one, `local`. On our infra, many instances share one collector and one file. The name is a DuckDB schema on the collector (`roast`, `root`) with views that expose only its rows (root is unfiltered); a panel reads it through `schema` in its `config.yaml`. Authored SQL is `FROM events`. The Quack token of the default instance opens the whole database, so the schema filters and does not protect; text SQL requires a mapped HTTP token and passes an allow-list.
 _Avoid_: namespace, deployment, environment, node, tenant
 
 **Root**:
@@ -70,32 +70,28 @@ _Avoid_: replication, sync, Quack attach, per-event filter
 
 **Change stream**:
 The collector's `GET /ws/events` server-sent events stream. An ingest that inserts rows sends `ChangeEvent {instance, tables, seq}` frames to the subscribers holding that instance's Quack token, and a `root` token sees every instance. A consumer resumes with `Last-Event-ID`; the sequence is stored in `collector_change_seq` while the replay backlog is in memory.
-_Avoid_: WebSocket, webhook, callback, notify URL (that is the panel refresh POST)
+_Avoid_: WebSocket, webhook, callback, notify URL
 
 **Opt-out**:
 One local switch that stops all relay. The collector still writes the local DuckDB.
 _Avoid_: consent prompt, sampling, allowlist
 
 **Catalog**:
-Git files that type the bag column on one event or metric name. One DuckDB `STRUCT` file per name: `catalog/events/<name>.struct` casts `events.properties`; `catalog/metrics/<name>.struct` casts `metrics.attributes`. The filename stem is the name; only path-illegal characters are percent-encoded. Those columns stay `VARIANT` on disk. The STRUCT file does not name the column.
+Git files that type the bag column on one event or metric name. One DuckDB `STRUCT` file per name: `catalog/events/<name>.struct` types `events.properties` in the view `ev_<name>`; `catalog/metrics/<name>.struct` types `metrics.attributes` in `m_<name>`. Gawk makes the views. The filename stem is the name; only path-illegal characters are percent-encoded. Those columns stay `VARIANT` on disk. The STRUCT file does not name the column.
 _Avoid_: tracking plan, schema registry, Iglu, semantic layer
 
 **Panel repo**:
-The git working tree the panel serves: `catalog/`, `pages/`, `queries/`, `components/`, and `data/` (only `data/.gitkeep` is tracked). Not the collector DuckDB.
+The git working tree gawk serves: `config.yaml`, `pages/`, `queries/`, `catalog/`, `components/` when it has a page build, and `data/` (only `data/.gitkeep` is tracked). Not the collector DuckDB.
 _Avoid_: project, app, dashboard pack
 
 **Template**:
-The git remote used only to update the generic explorer. The panel rebases onto it and never pushes it.
-_Avoid_: origin, upstream (unless you mean git `origin`)
-
-**Origin**:
-Optional git remote for backup or a personal/dev branch. The panel commits here and may force-with-lease after a template rebase.
-_Avoid_: template
+The files `rat init` copies into a new panel repo, `template/` in this repo. Nothing links the panel repo to it afterwards.
+_Avoid_: origin, upstream
 
 **Cache**:
-Named query results as tables in a panel-owned DuckDB file, exported to parquet for the browser.
-_Avoid_: source refresh, Evidence sources, snapshot (except the `snapshot` table-prefix we rejected)
+Gawk's results of the named queries, in the panel repo's `data/`.
+_Avoid_: source refresh, Evidence sources, snapshot
 
 **Infer explorer**:
-A generic page that lists event and metric names and object keys from `VARIANT` columns, and can write one catalog file per name. `page` rows appear under the name `page`.
+The template's `/p/infer` page, gawk's `<InferList>`: it lists event and metric names and object keys from `VARIANT` columns, and can write one catalog file per name (Promote). `page` rows appear under the name `page`.
 _Avoid_: auto-schema, tracking plan sync

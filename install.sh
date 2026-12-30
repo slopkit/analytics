@@ -77,5 +77,15 @@ rm -f "$runtime_tar"
 } >"$DEST"
 chmod 0755 "$DEST"
 
+# `rat panel` starts gawk, which has a build for Linux on x86-64 only. It is kept
+# out of PATH, where `gawk` is GNU awk. Without it the collector still works.
+if [ "$FILE" = rat-linux-x64 ]; then
+  echo "rat: downloading gawk for rat panel"
+  if ! curl -fsSL --retry 5 --retry-delay 2 https://gawk.slopkit.dev/install.sh |
+    GAWK_INSTALL_DIR="$SHARE" sh >/dev/null; then
+    echo "rat: could not install gawk; rat works, and rat panel needs another run of this script" >&2
+  fi
+fi
+
 echo "rat: installed ${DEST}"
 echo "     add $(dirname "$DEST") to PATH if rat is not found"

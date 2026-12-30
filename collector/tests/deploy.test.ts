@@ -11,7 +11,3 @@ test("the hosted collector returns freed memory to the system", () => {
     /^\s*DUCKDB_JE_MALLOC_CONF = "dirty_decay_ms:1000,muzzy_decay_ms:0,narenas:2";$/m,
   );
 });
-
-test("the hosted collector does not notify a panel that has no notify endpoint", () => {
-  expect(deploy).not.toContain("COLLECTOR_PANEL_NOTIFY_URLS");
-});

@@ -1,4 +1,0 @@
-STRUCT(
-  path VARCHAR,
-  title VARCHAR
-)

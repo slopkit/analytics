@@ -20,19 +20,18 @@ export function collectorEnv(cwd: string, env: Env): Record<string, string> {
     COLLECTOR_HTTP_PORT: "7410",
     COLLECTOR_INSTANCE: "local",
     COLLECTOR_QUACK_TOKENS: "local:panel-token",
-    COLLECTOR_PANEL_NOTIFY_URLS: "local:http://127.0.0.1:7411/internal/notify",
-    COLLECTOR_PANEL_INTERNAL_TOKEN: "panel-token",
   });
 }
 
-export function panelEnv(cwd: string, env: Env): Record<string, string> {
-  return fill(env, {
-    COLLECTOR_DUCKDB_PATH: join(cwd, "collector.duckdb"),
-    PANEL_REPO_DIR: cwd,
-    PANEL_INSTANCE: "local",
-    PANEL_HTTP_HOST: "127.0.0.1",
-    PANEL_HTTP_PORT: "7411",
-    PANEL_QUACK_TOKEN: "panel-token",
-    PANEL_INTERNAL_TOKEN: "panel-token",
+/** The environment gawk runs in. `RAT_QUACK_TOKEN` is the template's tokenRef. */
+export function panelEnv(env: Env): Record<string, string> {
+  const next = fill(env, {
+    GAWK_HTTP_HOST: "127.0.0.1",
+    GAWK_HTTP_PORT: "7411",
+    RAT_QUACK_TOKEN: "panel-token",
   });
+  // Set by the installed `rat` script to rat's own DuckDB library, which is not
+  // the version gawk carries.
+  delete next.LD_LIBRARY_PATH;
+  return next;
 }

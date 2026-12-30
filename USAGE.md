@@ -3,11 +3,11 @@
 Collector: `http://127.0.0.1:7410`
 Panel: `http://127.0.0.1:7411`
 
-The collector writes `collector.duckdb`. The panel ATTACHes it and serves infer plus generic event/metric pages. Both processes need `libstdc++` on Nix (`scripts/with-libstdcxx` or `LD_LIBRARY_PATH` to a gcc lib).
+The collector writes `collector.duckdb`. The panel is [gawk](https://gawk.slopkit.dev): it reads the collector over Quack and serves the pages of a panel repo.
 
 ## Start (if not already running)
 
-`rat` is the collector. Install the published binary, then:
+`rat` is the collector. Install the published binary, then, in the directory of your panel repo:
 
 ```bash
 rat init
@@ -18,19 +18,20 @@ rat
 rat panel
 ```
 
-A second git repo of pages uses the same process. Set `PANEL_REPO_DIR` to that working tree. Hosted panels also set `PANEL_REPO_URL` so the image can clone the tree into its volume.
+`rat init` writes `config.yaml`, `pages/`, `queries/` and `catalog/` and replaces no file. `rat panel` serves the repo in the working directory. It waits until the collector in `config.yaml` answers, then starts the gawk that the install script put into `~/.local/share/rat/gawk`. Gawk runs on Linux x86-64 only.
 
-`COLLECTOR_INSTANCE` and `PANEL_INSTANCE` both default to `local`. Shared collectors configure instance maps such as `COLLECTOR_WRITE_KEYS=roast:sk_roast,slopkit:sk_slopkit`, `COLLECTOR_QUACK_TOKENS=roast:tok_roast,slopkit:tok_slopkit`, and `COLLECTOR_PANEL_NOTIFY_URLS=roast:http://roast/internal/notify,slopkit:http://slopkit/internal/notify`. Each panel uses the matching `PANEL_INSTANCE` and `PANEL_QUACK_TOKEN`. The collector sends `COLLECTOR_PANEL_INTERNAL_TOKEN` as `X-Internal-Token` to every panel notify; the panel checks `PANEL_INTERNAL_TOKEN` and rejects every `/internal/` path with 401 when it is unset or empty. `rat` and `rat panel` default both to `panel-token` locally.
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `RAT_QUACK_TOKEN` | `panel-token` | the collector's Quack token, which `config.yaml` names in `tokenRef` |
+| `GAWK_HTTP_HOST` | `127.0.0.1` | address the panel listens on |
+| `GAWK_HTTP_PORT` | `7411` | port the panel listens on |
+| `RAT_GAWK` | next to `rat` | another gawk binary |
 
-Collector ingest has no `GET /` (that URL is 404). The collector only accepts POST. If Quack attach fails, the panel ATTACHes `COLLECTOR_DUCKDB_PATH` read-only.
+Gawk reads the other variables of [its reference](https://gawk.slopkit.dev/docs/) too. While the collector is down, the pages show an error; they come back within a minute after it does.
 
-## Boot and restart
+`COLLECTOR_INSTANCE` defaults to `local`. [The guide](docs/guide.md#share-a-collector) shows how several products share one collector.
 
-A failure during boot logs `panel boot failed: <error>` and exits with status 1. Under a supervisor that restarts exited processes (Kubernetes, systemd, a shell loop), the panel comes back on its own. Run `rat panel` directly and the exit ends `rat` too, so the panel stays down until you start it again. Failures before the boot starts exit with a plain stack trace and no prefix: an invalid or reserved `PANEL_INSTANCE`, or a port already in use. Requests that arrive while the boot is still running get a 503 with the body `starting`; `GET /health` answers 200 throughout.
-
-A transient git or DNS failure in the panel repo sync does not stop the boot. The panel logs `panel repo sync failed, using <panel repo path>: <error>` and serves the pages, queries, and catalog already on disk until the next pull. The path is `PANEL_REPO_DIR`, or the working directory when the variable is unset. A first boot that cannot clone the repo has no checkout to fall back on: the boot carries on with an empty tree, so the panel serves the system pages and no product pages until a clone succeeds.
-
-A rebase conflict against the panel repo is not transient. The boot logs `panel repo sync failed, using <panel repo path>: rebase conflict: <files>` and continues over a worktree parked mid-rebase. A conflicted page fails the MDX build and a conflicted catalog file fails `refresh`, so those boots die with `panel boot failed:` and status 1; a conflicted query only leaves that cache entry in error. In every case the worktree stays mid-rebase and later boots hit the same rebase, so fix it in the panel repo path (`git rebase --abort`, or resolve and `git rebase --continue`) before the next deploy.
+Collector ingest has no `GET /` (that URL is 404). The collector only accepts POST.
 
 ## Send data
 
@@ -247,14 +248,9 @@ The source bucket uses the same client address as visitor stamping: the socket a
 
 The defaults are a starting point, not load-tested numbers. Raise them if real traffic is throttled.
 
-After ingest, refresh caches. This returns HTTP 202 with an empty body and refreshes in the background; notifications that arrive while a refresh runs fold into the next pass. The collector also POSTs the writer instance and root URLs from `COLLECTOR_PANEL_NOTIFY_URLS` when a request resolves at least one row, including a deduplicated retry, with `X-Internal-Token` set to `COLLECTOR_PANEL_INTERNAL_TOKEN` when configured. Every path under `/internal/` requires that header to match `PANEL_INTERNAL_TOKEN`, compared in constant time; a missing, empty, or wrong token returns 401 with body `unauthorized` before any work runs. `/health` stays open.
+## Change stream
 
-```bash
-curl -sS -X POST http://127.0.0.1:7411/internal/notify \
-  -H 'X-Internal-Token: panel-token'
-```
-
-Gawk providers use `GET /ws/events` instead. It requires
+Gawk follows `GET /ws/events` and rebuilds the queries that read a table with new rows. The route requires
 `Authorization: Bearer <COLLECTOR_QUACK_TOKENS value>` (an unknown token gets
 401) and answers with `text/event-stream`. An ingest that inserts rows sends one
 `ChangeEvent {instance, tables, seq}` frame for the token's instance; a retried
@@ -276,19 +272,16 @@ the collector's HTTP port.
 
 ## Browse
 
-- http://127.0.0.1:7411/ — hub (Events, Metrics, Infer, Cache, Reports tiles), or `pages/root.mdx` when that file exists.
-- http://127.0.0.1:7411/events — generic event counts from `cache.events_counts`.
-- http://127.0.0.1:7411/metrics — recent metric points from `cache.metrics_log`.
-- http://127.0.0.1:7411/infer — infer explorer. Lists event/metric names and VARIANT keys. Promote writes `catalog/events/<name>.struct` or `catalog/metrics/<name>.struct`.
-- http://127.0.0.1:7411/cache — named query cache.
-- http://127.0.0.1:7411/p — product reports from the panel repo (`pages/**/*.mdx`).
+The pages `rat init` writes:
 
-JSON equivalents:
+- http://127.0.0.1:7411/p/events: events per day and by name, and the last 200.
+- http://127.0.0.1:7411/p/metrics: quantiles over time and by name, and the last 200 points.
+- http://127.0.0.1:7411/p/infer: every event and metric name with the keys its rows hold. **Promote** writes `catalog/events/<name>.struct` or `catalog/metrics/<name>.struct`, which gives a query the typed view `ev_<name>` or `m_<name>`. Commit the file yourself.
 
-- `GET /api/infer`
-- `GET /api/cache/events_counts`
-- `GET /api/cache/metrics_values`
-- `GET /cache/index.json`
-- `POST /api/promote` with `{ "kind": "event"|"metric", "name": "...", "keys": { "field": "VARCHAR" } }`
+The files are yours: edit them, delete them, add your own under `pages/` and `queries/`. `rat` never changes them later. A page that imports a component of its own needs a page build: `~/.local/share/rat/gawk init .` adds one and replaces no file.
 
-System pages are generic. Product reports live in the instance panel repo under `/p`.
+JSON:
+
+- `GET /api/cache/<query>`: the rows of `queries/<query>.sql`.
+- `GET /cache/index.json`: every query with its row count and its error, if any.
+- `GET /api/catalog`: the catalog files and their views.

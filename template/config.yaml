@@ -1,0 +1,21 @@
+# The panel is gawk: https://gawk.slopkit.dev. `rat panel` starts it here.
+providers:
+  - type: analytics
+    instance: local
+    # The product to show, by its instance name on the collector. Leave it out
+    # to read the rows of every product.
+    schema: local
+    providerUri: http://127.0.0.1:7410
+    quackUri: quack:127.0.0.1:9494
+    # The environment variable with the collector's Quack token, never the token
+    # itself. `rat panel` sets it for a local collector.
+    tokenRef: RAT_QUACK_TOKEN
+
+# The Promote button on /p/infer writes files to catalog/. Turn it off on a panel
+# that people you do not trust can open.
+catalog:
+  promote: true
+
+# A chat with an agent that edits this repo.
+agent:
+  enabled: false

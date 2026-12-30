@@ -50,21 +50,13 @@ test("dedup retry ensures schema after persist succeeds", async () => {
     COLLECTOR_HTTP_PORT: "0",
     COLLECTOR_DUCKDB_PATH: join(dir, "collector.duckdb"),
     COLLECTOR_INSTANCE: "roast",
-    COLLECTOR_PANEL_NOTIFY_URLS:
-      "roast:http://roast/internal/notify,root:http://root/internal/notify",
   });
   const db = await openCollectorDb(cfg.duckdbPath);
   await applyOptOut(db.connection, cfg.optOut);
   let calls = 0;
-  const hits: string[] = [];
-  const fetchImpl = (async (url: string | URL) => {
-    hits.push(String(url));
-    return new Response(null, { status: 204 });
-  }) as unknown as typeof fetch;
   const http = startCollectorHttp(
     cfg,
     db,
-    fetchImpl,
     async (connection, instance) => {
       calls++;
       if (calls === 1) throw new Error("schema fail");
@@ -95,10 +87,6 @@ test("dedup retry ensures schema after persist succeeds", async () => {
     );
     expect(view.getRowObjectsJS()).toEqual([{ event: "Signed Up" }]);
     expect(calls).toBe(2);
-    expect(hits.sort()).toEqual([
-      "http://roast/internal/notify",
-      "http://root/internal/notify",
-    ]);
   } finally {
     await http.stop();
     await db.close();
@@ -117,7 +105,7 @@ test("successful schema ensure is memoized per instance", async () => {
   const db = await openCollectorDb(cfg.duckdbPath);
   await applyOptOut(db.connection, cfg.optOut);
   let calls = 0;
-  const http = startCollectorHttp(cfg, db, fetch, async (connection, instance) => {
+  const http = startCollectorHttp(cfg, db, async (connection, instance) => {
     calls++;
     await ensureInstanceSchema(connection, instance);
   });

@@ -26,10 +26,6 @@ export function ratRuntimeName(id: RatCompileId): string {
   return `${ratArtifactName(id)}.runtime`;
 }
 
-export function ratPanelArtifactName(id: RatCompileId): string {
-  return `rat-panel-${id}`;
-}
-
 export function ratCompileArgv(
   id: RatCompileId,
   outDir: string,
