@@ -32,26 +32,18 @@ export function collectorArtifactName(id: CollectorCompileId): string {
   return `rig-analytics-collector-${id}`;
 }
 
-export function collectorBindingId(id: CollectorCompileId): string {
-  return id;
-}
-
 export function collectorRuntimeFiles(id: CollectorCompileId): string[] {
   return RUNTIME_FILES[id];
 }
 
-export function collectorCompileArgv(
-  id: CollectorCompileId,
-  outDir: string,
-  entry = "collector/src/main.ts",
-): string[] {
+export function collectorCompileArgv(id: CollectorCompileId, outDir: string): string[] {
   return [
     "bun",
     "build",
     "--compile",
     `--target=${BUN_TARGET[id]}`,
     `--outfile=${join(outDir, collectorArtifactName(id))}`,
-    entry,
+    "collector/src/main.ts",
   ];
 }
 
@@ -59,10 +51,9 @@ export function collectorBindingDir(
   id: CollectorCompileId,
   root = join(import.meta.dir, "../.."),
 ): string {
-  const binding = collectorBindingId(id);
-  const name = `@duckdb/node-bindings-${binding}`;
+  const name = `@duckdb/node-bindings-${id}`;
   const bunDir = join(root, "node_modules/.bun");
-  const prefix = `@duckdb+node-bindings-${binding}@`;
+  const prefix = `@duckdb+node-bindings-${id}@`;
   if (existsSync(bunDir)) {
     for (const entry of readdirSync(bunDir)) {
       if (!entry.startsWith(prefix) || entry.includes("-musl@")) continue;

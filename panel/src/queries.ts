@@ -49,10 +49,9 @@ function loadSource(source: QuerySource): Map<string, NamedQuery> {
   return found;
 }
 
-export function discoverQueries(sources: string | QuerySource[]): NamedQuery[] {
-  const list: QuerySource[] = typeof sources === "string" ? [{ root: sources }] : sources;
+export function discoverQueries(sources: QuerySource[]): NamedQuery[] {
   const found = new Map<string, NamedQuery>();
-  for (const source of list) {
+  for (const source of sources) {
     for (const query of loadSource(source).values()) found.set(query.name, query);
   }
   return [...found.values()];

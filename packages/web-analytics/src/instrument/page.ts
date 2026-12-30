@@ -115,8 +115,6 @@ export function bindPage(
 
   const originalPushState = history.pushState;
   const originalReplaceState = history.replaceState;
-  const onPopState = () => firePage();
-  const onHashChange = () => firePage();
 
   history.pushState = function (...args) {
     const result = Reflect.apply(originalPushState, history, args);
@@ -128,8 +126,8 @@ export function bindPage(
     firePage();
     return result;
   };
-  window.addEventListener("popstate", onPopState);
-  window.addEventListener("hashchange", onHashChange);
+  window.addEventListener("popstate", firePage);
+  window.addEventListener("hashchange", firePage);
   queueMicrotask(firePage);
 
   return {
@@ -139,8 +137,8 @@ export function bindPage(
       active = false;
       history.pushState = originalPushState;
       history.replaceState = originalReplaceState;
-      window.removeEventListener("popstate", onPopState);
-      window.removeEventListener("hashchange", onHashChange);
+      window.removeEventListener("popstate", firePage);
+      window.removeEventListener("hashchange", firePage);
     },
   };
 }

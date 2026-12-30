@@ -22,11 +22,7 @@ test("materialize copies FROM-first SQL to parquet then cache", async () => {
   const db = await openPanelDb(join(dir, "p.duckdb"));
   try {
     await db.connection.run("CREATE TABLE t AS SELECT 2 AS n");
-    const catalog = (
-      (await db.connection.runAndReadAll("SELECT current_database() AS d")).getRowObjectsJS()[0] as {
-        d: string;
-      }
-    ).d;
+    const catalog = (await db.connection.runAndReadAll("SELECT current_database()")).getRowsJS()[0][0] as string;
     const entry = await materialize(db.connection, catalog, "q", "FROM t SELECT n", join(dir, "cache"));
     expect(entry.rows).toBe(1);
     expect(entry.path.endsWith("q.parquet")).toBe(true);
@@ -79,11 +75,7 @@ test("collector table copies let a union of two event scans materialize", async 
     await db.connection.run("CREATE VIEW metrics AS SELECT 'm' AS name WHERE false");
     await db.connection.run("CREATE VIEW otel_spans AS SELECT 1 AS n WHERE false");
     await db.connection.run("CREATE VIEW otel_logs AS SELECT 1 AS n WHERE false");
-    const catalog = (
-      (await db.connection.runAndReadAll("SELECT current_database() AS d")).getRowObjectsJS()[0] as {
-        d: string;
-      }
-    ).d;
+    const catalog = (await db.connection.runAndReadAll("SELECT current_database()")).getRowsJS()[0][0] as string;
     await materializeCollectorTables(db.connection, catalog, join(dir, "cache"));
     const entry = await materialize(
       db.connection,
@@ -114,11 +106,7 @@ test("copies only the collector tables a query named", async () => {
     await db.connection.run("CREATE VIEW metrics AS SELECT * FROM src_metrics");
     await db.connection.run("CREATE VIEW otel_spans AS SELECT 1 AS n WHERE false");
     await db.connection.run("CREATE VIEW otel_logs AS SELECT 1 AS n WHERE false");
-    const catalog = (
-      (await db.connection.runAndReadAll("SELECT current_database() AS d")).getRowObjectsJS()[0] as {
-        d: string;
-      }
-    ).d;
+    const catalog = (await db.connection.runAndReadAll("SELECT current_database()")).getRowsJS()[0][0] as string;
     const cache = join(dir, "cache");
     await materializeCollectorTables(db.connection, catalog, cache, undefined, ["events"]);
     expect(existsSync(join(cache, "events.src.parquet"))).toBe(true);

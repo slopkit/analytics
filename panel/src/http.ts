@@ -1,6 +1,6 @@
 import type { ViteDevServer } from "vite";
 import { applyCatalogViews, loadCatalog, validateCatalog } from "./catalog.ts";
-import { InvalidCatalogFieldError } from "./catalog_field.ts";
+import { buildStructBody, InvalidCatalogFieldError } from "./catalog_field.ts";
 import {
   cacheEntryFromError,
   materialize,
@@ -13,7 +13,7 @@ import {
 import type { PanelConfig } from "./config.ts";
 import { applyHouseMacros, reattachCollector, withPanelLock, type PanelDb } from "./db.ts";
 import { ensurePanelRepo, panelRepoStatus, repoHead } from "./git.ts";
-import { inferEvents, inferMetrics, promoteEvent, promoteMetric, structBody } from "./infer.ts";
+import { inferEvents, inferMetrics, promote } from "./infer.ts";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { discoverQueries } from "./queries.ts";
@@ -25,7 +25,7 @@ import {
 } from "./internal_guard.ts";
 import { isSpaPath } from "./spa_path.ts";
 import { panelStubHtml } from "./stub_html.ts";
-import { buildPanelUi, distResponse, existingPanelDist, panelUiDir } from "./ui_dist.ts";
+import { buildPanelPages, distResponse, existingPanelDist, panelUiDir } from "./ui_dist.ts";
 import { viteAsset, vitePage } from "./vite.ts";
 
 const panelRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -132,7 +132,7 @@ async function pullPanelRepo(boot: PanelBoot): Promise<Response> {
     if ("dist" in boot.ui && existingPanelDist(boot.ui.dist)) {
       const head = repoHead(cfg.repoRoot);
       if (!existingPanelDist(boot.ui.dist, head)) {
-        boot.ui = { dist: await buildPanelUi(cfg.repoRoot, boot.ui.dist) };
+        boot.ui = { dist: await buildPanelPages(cfg.repoRoot, boot.ui.dist) };
       }
     }
   }
@@ -277,17 +277,14 @@ async function panelFetch(
         }
         const fields = keys as Record<string, string>;
         try {
-          structBody(fields);
+          buildStructBody(fields);
           validateCatalog(loadCatalog(state.cfg.repoRoot));
         } catch (err) {
           if (err instanceof InvalidCatalogFieldError) return invalid();
           throw err;
         }
         try {
-          const rel =
-            kind === "event"
-              ? promoteEvent(state.cfg.repoRoot, name, fields)
-              : promoteMetric(state.cfg.repoRoot, name, fields);
+          const rel = promote(state.cfg.repoRoot, kind, name, fields);
           await refresh(state);
           return Response.json({ path: rel });
         } catch (err) {

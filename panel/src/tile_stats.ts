@@ -1,6 +1,3 @@
-export function eventsTileStats(row: { total: number; uniqueNames: number; last24h: number }) {
-  return { total: row.total, uniqueNames: row.uniqueNames, last24h: row.last24h };
-}
 
 export function metricsTileStats(rows: { name: string }[]) {
   return { uniqueNames: new Set(rows.map((r) => r.name)).size };

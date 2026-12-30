@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { childRoutes } from "../../page_map.ts";
 import { usePages } from "../page_loaders.ts";
-import { cacheTileStats, eventsTileStats, inferTileStats } from "../../tile_stats.ts";
+import { cacheTileStats, inferTileStats } from "../../tile_stats.ts";
 import { useCache } from "./useCache.ts";
 import { Tile } from "./Tile.tsx";
 
@@ -16,7 +16,7 @@ function Stat({ label, value }: { label: string; value: string | number }) {
 
 export function EventsTile() {
   const { rows, error } = useCache<{ total: number; unique_names: number; last_24h: number }>("events_tile");
-  const stats = rows?.[0] ? eventsTileStats({ total: Number(rows[0].total), uniqueNames: Number(rows[0].unique_names), last24h: Number(rows[0].last_24h) }) : null;
+  const stats = rows?.[0] ? { total: Number(rows[0].total), uniqueNames: Number(rows[0].unique_names), last24h: Number(rows[0].last_24h) } : null;
   return (
     <Tile href="/events" title="Events">
       {error ? <p className="err">{error}</p> : null}

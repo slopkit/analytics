@@ -2,7 +2,7 @@ import { MDXProvider } from "@mdx-js/react";
 import { useEffect, useState, type ComponentType } from "react";
 import { breadcrumbs } from "../breadcrumbs.ts";
 import { pageTitles, type PageManifest } from "../page_map.ts";
-import { applyTheme, themeFromStorage, type Theme } from "../theme.ts";
+import { applyTheme, readTheme, type Theme } from "../theme.ts";
 import { Pages, usePages, type PageLoaders } from "./page_loaders.ts";
 import { CacheList } from "./components/CacheList.tsx";
 import { Chart } from "./components/Chart.tsx";
@@ -80,13 +80,6 @@ function LoadedPage({ path }: { path: string }) {
         <PageView />
       </MDXProvider>
     </ErrorBoundary>
-  );
-}
-
-function readTheme(): Theme {
-  return themeFromStorage(
-    localStorage.getItem("panel-theme"),
-    window.matchMedia("(prefers-color-scheme: dark)").matches,
   );
 }
 

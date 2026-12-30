@@ -29,10 +29,6 @@ export type InferMetric = {
   fields: InferField[];
 };
 
-export function structFields(body: string): StructField[] {
-  return parseStructFields(body);
-}
-
 function keysFromTypeof(vtype: string): string[] {
   const m = vtype.match(/^OBJECT\((.*)\)$/i);
   if (!m) return [];
@@ -40,7 +36,7 @@ function keysFromTypeof(vtype: string): string[] {
 }
 
 function mergeFields(used: Set<string>, catalogBody: string | undefined): InferField[] {
-  const promoted = structFields(catalogBody ?? "");
+  const promoted = parseStructFields(catalogBody ?? "");
   const promotedByKey = new Map(promoted.map((f) => [f.key, f]));
   const keys = new Set<string>([...used, ...promoted.map((f) => f.key)]);
   return [...keys]
@@ -211,30 +207,15 @@ export async function inferMetrics(
     });
 }
 
-export function structBody(keys: Record<string, string>): string {
-  return buildStructBody(keys);
-}
-
-export function promoteEvent(
+export function promote(
   repo: string,
-  event: string,
-  keys: Record<string, string>,
-): string {
-  const rel = join("catalog", "events", `${encodeCatalogStem(event)}.struct`);
-  const path = join(repo, rel);
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${structBody(keys)}\n`);
-  return rel;
-}
-
-export function promoteMetric(
-  repo: string,
+  kind: "event" | "metric",
   name: string,
   keys: Record<string, string>,
 ): string {
-  const rel = join("catalog", "metrics", `${encodeCatalogStem(name)}.struct`);
+  const rel = join("catalog", `${kind}s`, `${encodeCatalogStem(name)}.struct`);
   const path = join(repo, rel);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${structBody(keys)}\n`);
+  writeFileSync(path, `${buildStructBody(keys)}\n`);
   return rel;
 }

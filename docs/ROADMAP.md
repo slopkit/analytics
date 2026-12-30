@@ -27,7 +27,6 @@ The 2026-09-14 spec still says `PANEL_INSTANCE` defaults to the repo directory n
 ## Later
 
 - Typecheck script (`tsc --noEmit` or equivalent). Span/log `instance` already uses the stamped-row pattern; nothing in CI would catch the next miss.
-- Drop dead `CollectorConfig.panelNotifyUrl`.
 - `invertMap` should throw on duplicate values, or say why it cannot happen.
 - `migrateInstanceColumn` should probe `information_schema.columns` and backfill `defaultInstance`, not swallow every `ALTER` and hardcode `'local'`.
 - `proxyQuack` buffers the whole body. Stream again if large frames matter.

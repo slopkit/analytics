@@ -63,8 +63,3 @@ export function ancestorDirs(filePath: string): string[] {
   for (let i = 1; i < parts.length; i++) dirs.push(parts.slice(0, i).join("/"));
   return dirs;
 }
-
-export function treePathFromRoute(route: string): string | undefined {
-  if (route === "/p" || !route.startsWith("/p/")) return;
-  return route.slice("/p/".length);
-}

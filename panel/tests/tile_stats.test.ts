@@ -1,13 +1,5 @@
 import { expect, test } from "bun:test";
-import { cacheTileStats, eventsTileStats, inferTileStats, metricsTileStats } from "../src/tile_stats.ts";
-
-test("events tile uses total, unique names, and last 24h", () => {
-  expect(eventsTileStats({ total: 10, uniqueNames: 3, last24h: 2 })).toEqual({
-    total: 10,
-    uniqueNames: 3,
-    last24h: 2,
-  });
-});
+import { cacheTileStats, inferTileStats, metricsTileStats } from "../src/tile_stats.ts";
 
 test("metrics tile is unique names", () => {
   expect(metricsTileStats([{ name: "a" }, { name: "b" }, { name: "a" }])).toEqual({ uniqueNames: 2 });

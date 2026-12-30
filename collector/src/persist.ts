@@ -100,14 +100,10 @@ async function fillOutbox(
 export async function insertEvents(
   db: CollectorDb,
   rows: StampedEventRow[],
-): Promise<{ inserted: number; duplicates: number }> {
+): Promise<{ inserted: number }> {
   let inserted = 0;
-  let duplicates = 0;
   for (const row of rows) {
-    if (await seen(db.connection, "events", row.message_id)) {
-      duplicates++;
-      continue;
-    }
+    if (await seen(db.connection, "events", row.message_id)) continue;
     const stmt = await db.connection.prepare(`
       INSERT INTO events
         (message_id, type, event, user_id, anonymous_id, timestamp, received_at, properties, traits, context, instance)
@@ -148,20 +144,16 @@ export async function insertEvents(
     }
     inserted++;
   }
-  return { inserted, duplicates };
+  return { inserted };
 }
 
 export async function insertMetrics(
   db: CollectorDb,
   rows: StampedMetricRow[],
-): Promise<{ inserted: number; duplicates: number }> {
+): Promise<{ inserted: number }> {
   let inserted = 0;
-  let duplicates = 0;
   for (const row of rows) {
-    if (await seen(db.connection, "metrics", row.message_id)) {
-      duplicates++;
-      continue;
-    }
+    if (await seen(db.connection, "metrics", row.message_id)) continue;
     const stmt = await db.connection.prepare(`
       INSERT INTO metrics
         (message_id, name, type, unit, attributes, time, received_at, value, count, sum, min, max, buckets, instance)
@@ -207,20 +199,16 @@ export async function insertMetrics(
     }
     inserted++;
   }
-  return { inserted, duplicates };
+  return { inserted };
 }
 
 export async function insertSpans(
   db: CollectorDb,
   rows: StampedSpanRow[],
-): Promise<{ inserted: number; duplicates: number }> {
+): Promise<{ inserted: number }> {
   let inserted = 0;
-  let duplicates = 0;
   for (const row of rows) {
-    if (await seen(db.connection, "otel_spans", row.message_id)) {
-      duplicates++;
-      continue;
-    }
+    if (await seen(db.connection, "otel_spans", row.message_id)) continue;
     const stmt = await db.connection.prepare(`
       INSERT INTO otel_spans
         (message_id, trace_id, span_id, start_time, end_time, received_at, payload, instance)
@@ -244,20 +232,16 @@ export async function insertSpans(
     }
     inserted++;
   }
-  return { inserted, duplicates };
+  return { inserted };
 }
 
 export async function insertLogs(
   db: CollectorDb,
   rows: StampedLogRow[],
-): Promise<{ inserted: number; duplicates: number }> {
+): Promise<{ inserted: number }> {
   let inserted = 0;
-  let duplicates = 0;
   for (const row of rows) {
-    if (await seen(db.connection, "otel_logs", row.message_id)) {
-      duplicates++;
-      continue;
-    }
+    if (await seen(db.connection, "otel_logs", row.message_id)) continue;
     const stmt = await db.connection.prepare(`
       INSERT INTO otel_logs (message_id, time, received_at, payload, instance)
       VALUES ($1, $2, $3, $4::JSON::VARIANT, $5)
@@ -275,7 +259,7 @@ export async function insertLogs(
     }
     inserted++;
   }
-  return { inserted, duplicates };
+  return { inserted };
 }
 
 type Bindable = string | number | boolean | Date | null;
@@ -291,14 +275,10 @@ function bindAny(stmt: Awaited<ReturnType<DuckDBConnection["prepare"]>>, i: numb
 export async function insertCoverage(
   db: CollectorDb,
   rows: Array<CoverageRow & { instance: string }>,
-): Promise<{ inserted: number; duplicates: number }> {
+): Promise<{ inserted: number }> {
   let inserted = 0;
-  let duplicates = 0;
   for (const row of rows) {
-    if (await seen(db.connection, "function_coverage", row.message_id)) {
-      duplicates++;
-      continue;
-    }
+    if (await seen(db.connection, "function_coverage", row.message_id)) continue;
     const stmt = await db.connection.prepare(`
       INSERT INTO function_coverage
         (message_id, time, received_at, service, trace_id, request_key, scenario, step, file,
@@ -347,20 +327,16 @@ export async function insertCoverage(
     }
     inserted++;
   }
-  return { inserted, duplicates };
+  return { inserted };
 }
 
 export async function insertProfiles(
   db: CollectorDb,
   rows: Array<ProfileRow & { instance: string }>,
-): Promise<{ inserted: number; duplicates: number }> {
+): Promise<{ inserted: number }> {
   let inserted = 0;
-  let duplicates = 0;
   for (const row of rows) {
-    if (await seen(db.connection, "profile_samples", row.message_id)) {
-      duplicates++;
-      continue;
-    }
+    if (await seen(db.connection, "profile_samples", row.message_id)) continue;
     const stmt = await db.connection.prepare(`
       INSERT INTO profile_samples
         (message_id, profile_id, time, received_at, service, trace_id, request_key, scenario, step,
@@ -395,5 +371,5 @@ export async function insertProfiles(
     }
     inserted++;
   }
-  return { inserted, duplicates };
+  return { inserted };
 }

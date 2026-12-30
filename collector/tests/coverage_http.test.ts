@@ -9,7 +9,7 @@ const post = (url: string, path: string, body: unknown) =>
   });
 
 const s = (stringValue: string) => ({ stringValue });
-const logRecord = (file: string, key: string, functions: unknown[], extra: object = {}) => ({
+const logRecord = (file: string, key: string, functions: unknown[]) => ({
   timeUnixNano: "1790000000000000000",
   body: s(JSON.stringify({ functions })),
   attributes: [
@@ -22,7 +22,6 @@ const logRecord = (file: string, key: string, functions: unknown[], extra: objec
     { key: "stalker.coverage.exact", value: { boolValue: true } },
     { key: "service.name", value: s("api") },
   ],
-  ...extra,
 });
 const otlp = (...records: unknown[]) => ({
   resourceLogs: [{ scopeLogs: [{ logRecords: records }] }],

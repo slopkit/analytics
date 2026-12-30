@@ -112,14 +112,6 @@ function safeVersion(value: string): string {
   return /^[0-9][0-9A-Za-z.+-]{0,63}$/.test(value) ? value : "unknown";
 }
 
-function hostOs(): string {
-  return platform();
-}
-
-function hostArch(): string {
-  return arch();
-}
-
 function inCi(): boolean {
   const ci = envValue("CI");
   return ci !== undefined && ci !== "0" && ci !== "false";
@@ -200,8 +192,8 @@ export function createCliTelemetry(opts: CliTelemetryOptions) {
       command,
       exitCode,
       cliVersion: safeVersion(opts.version),
-      os: hostOs(),
-      arch: hostArch(),
+      os: platform(),
+      arch: arch(),
       ci: inCi(),
     };
     const countMetric = `${product}.cli.command_count`;

@@ -36,7 +36,6 @@ test("names collector tables a query actually reads", async () => {
 
 test("success stamps attempt and success times", () => {
   const entry = cacheEntryFromSuccess(
-    undefined,
     { name: "q", generation: 1, bytes: 10, rows: 2, path: "q.parquet" },
     "2026-09-19T03:00:00.000Z",
   );
@@ -49,7 +48,6 @@ test("success stamps attempt and success times", () => {
 test("index round-trips status fields", () => {
   const dir = mkdtempSync(join(tmpdir(), "pa-cache-index-"));
   const entry = cacheEntryFromSuccess(
-    undefined,
     { name: "q", generation: 2, bytes: 10, rows: 2, path: "q.parquet" },
     "2026-09-19T03:00:00.000Z",
   );
@@ -59,7 +57,6 @@ test("index round-trips status fields", () => {
 
 test("error keeps the last successful time", () => {
   const prev = cacheEntryFromSuccess(
-    undefined,
     { name: "q", generation: 1, bytes: 10, rows: 2, path: "q.parquet" },
     "2026-09-19T03:00:00.000Z",
   );

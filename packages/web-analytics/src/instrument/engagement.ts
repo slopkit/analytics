@@ -36,12 +36,11 @@ export function bindEngagement(
       // Instrumentation must not throw into the page.
     }
   };
-  const onPageHide = () => record();
   document.addEventListener("visibilitychange", onVisibilityChange);
-  window.addEventListener("pagehide", onPageHide);
+  window.addEventListener("pagehide", record);
   return () => {
     active = false;
     document.removeEventListener("visibilitychange", onVisibilityChange);
-    window.removeEventListener("pagehide", onPageHide);
+    window.removeEventListener("pagehide", record);
   };
 }

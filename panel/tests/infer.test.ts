@@ -2,17 +2,17 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseStructFields } from "../src/catalog_field.ts";
 import { openPanelDb } from "../src/db.ts";
 import {
   inferEvents,
   inferMetrics,
-  structFields,
 } from "../src/infer.ts";
 import type { DuckDBConnection } from "@duckdb/node-api";
 
-test("structFields reads names and types at comma depth 0", () => {
+test("parseStructFields reads names and types at comma depth 0", () => {
   expect(
-    structFields(`STRUCT(
+    parseStructFields(`STRUCT(
   plan VARCHAR,
   amount DECIMAL(10, 2)
 )`),

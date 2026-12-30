@@ -6,7 +6,7 @@ import { ensurePanelRepo, repoHead } from "./git.ts";
 import { readIndex } from "./cache.ts";
 import { refresh, startPanelHttp, type PanelState } from "./http.ts";
 import { loadImportMap, trySyncPanelUi } from "./panel_ui.ts";
-import { buildPanelShell, buildPanelUi, existingPanelDist, panelDistDir, panelUiDir } from "./ui_dist.ts";
+import { buildPanelPages, buildPanelShell, existingPanelDist, panelDistDir, panelUiDir } from "./ui_dist.ts";
 import { startVite } from "./vite.ts";
 
 export function startPanel(env: Record<string, string | undefined> = process.env) {
@@ -51,6 +51,6 @@ async function bootPanel(cfg: PanelConfig): Promise<{ state: PanelState; ui: { v
   const ui =
     process.env.PANEL_DEV === "1"
       ? { vite: await startVite() }
-      : { dist: cached ?? (await buildPanelUi(cfg.repoRoot, panelDistDir)) };
+      : { dist: cached ?? (await buildPanelPages(cfg.repoRoot, panelDistDir)) };
   return { state, ui };
 }

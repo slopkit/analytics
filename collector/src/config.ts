@@ -45,7 +45,6 @@ export type CollectorConfig = {
   optOut: boolean;
   relayIntervalMs: number;
   histogramBounds: number[];
-  panelNotifyUrl: string;
   flushIntervalMs: number;
   rateLimitPerKey: number;
   rateLimitPerSource: number;
@@ -128,7 +127,6 @@ export function loadConfig(
     relayIntervalMs: Number(env.COLLECTOR_RELAY_INTERVAL_MS ?? 2000),
     histogramBounds:
       histogramBounds.length > 0 ? histogramBounds : DEFAULT_HISTOGRAM_BOUNDS,
-    panelNotifyUrl: env.COLLECTOR_PANEL_NOTIFY_URL ?? "",
     flushIntervalMs: Number(env.COLLECTOR_FLUSH_INTERVAL_MS ?? 1000),
     rateLimitPerKey: parseRateLimit(
       env.COLLECTOR_RATE_LIMIT_PER_KEY,

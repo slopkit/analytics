@@ -5,10 +5,6 @@ import { asTime } from "./useCache.ts";
 const COLORS = {
   ink: "#1c1916",
   mute: "#6b6258",
-  min: "#8aa38f",
-  p50: "#2f4a3c",
-  p99: "#c4842a",
-  max: "#8a3b2b",
   paper: "#fffdf8",
   line: "#e2d8c8",
   series: ["#2f4a3c", "#c4842a", "#3d6b8c", "#8a3b2b", "#6b6258"],

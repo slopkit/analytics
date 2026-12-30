@@ -8,12 +8,12 @@ import {
 } from "./internal_guard.ts";
 import { isSpaPath } from "./spa_path.ts";
 import { panelStubHtml } from "./stub_html.ts";
-import { buildPanelShell, buildPanelUi, distResponse, panelDistDir, panelUiDir } from "./ui_dist.ts";
+import { buildPanelPages, buildPanelShell, distResponse, panelDistDir, panelUiDir } from "./ui_dist.ts";
 
 const panelRoot = dirname(fileURLToPath(import.meta.url));
 const repo = process.env.PANEL_REPO_DIR ?? join(panelRoot, "../../template");
 if (!loadImportMap(panelUiDir)) await buildPanelShell();
-const dist = await buildPanelUi(repo, panelDistDir);
+const dist = await buildPanelPages(repo, panelDistDir);
 const uiRoot = resolvePanelUiRoot(process.env.PANEL_CACHE_DIR ?? join(repo, "data/cache"), panelUiDir);
 
 const server = Bun.serve({

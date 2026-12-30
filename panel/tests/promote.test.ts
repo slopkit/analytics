@@ -7,11 +7,12 @@ import type { DuckDBConnection } from "@duckdb/node-api";
 import { openCollectorDb } from "../../collector/src/db.ts";
 import { ensureInstanceSchema } from "../../collector/src/schemas.ts";
 import { applyCatalogViews, loadCatalog } from "../src/catalog.ts";
+import { buildStructBody, parseStructFields } from "../src/catalog_field.ts";
 import { viewName } from "../src/catalog_name.ts";
 import type { PanelConfig } from "../src/config.ts";
 import { bindInstanceCatalog, openPanelDb } from "../src/db.ts";
 import { startPanelHttp, type PanelState } from "../src/http.ts";
-import { promoteEvent, structBody, structFields } from "../src/infer.ts";
+import { promote } from "../src/infer.ts";
 
 const fixtures = join(import.meta.dir, "fixtures", "catalog", "events");
 
@@ -40,26 +41,26 @@ const badTypes = [
 ];
 
 describe("catalog field allowlist", () => {
-  test("structBody rejects disallowed field names and does not echo them", () => {
+  test("buildStructBody rejects disallowed field names and does not echo them", () => {
     for (const name of badNames) {
-      expect(() => structBody({ [name]: "VARCHAR" })).toThrow("invalid catalog field");
+      expect(() => buildStructBody({ [name]: "VARCHAR" })).toThrow("invalid catalog field");
       try {
-        structBody({ [name]: "VARCHAR" });
+        buildStructBody({ [name]: "VARCHAR" });
       } catch (err) {
         expect(err instanceof Error ? err.message : String(err)).not.toContain(name);
       }
     }
-    expect(() => structBody({ field: "VARCHAR", "bad name": "VARCHAR" })).toThrow();
+    expect(() => buildStructBody({ field: "VARCHAR", "bad name": "VARCHAR" })).toThrow();
   });
 
-  test("structBody rejects disallowed field types", () => {
+  test("buildStructBody rejects disallowed field types", () => {
     for (const type of badTypes) {
-      expect(() => structBody({ field: type })).toThrow("invalid catalog field");
+      expect(() => buildStructBody({ field: type })).toThrow("invalid catalog field");
     }
   });
 
-  test("structBody accepts the catalog shapes and quotes every identifier", () => {
-    const body = structBody({
+  test("buildStructBody accepts the catalog shapes and quotes every identifier", () => {
+    const body = buildStructBody({
       "rig.session.count": "BIGINT",
       '"rig.pull.count"': "BIGINT",
       from: "VARCHAR",
@@ -82,9 +83,9 @@ describe("catalog field allowlist", () => {
     expect(body).not.toContain("  rig.session.count ");
   });
 
-  test("structFields strips .struct quoting from logical names", () => {
+  test("parseStructFields strips .struct quoting from logical names", () => {
     expect(
-      structFields(`STRUCT(
+      parseStructFields(`STRUCT(
   "from" VARCHAR,
   "rig.session.count" BIGINT,
   projects VARCHAR[],
@@ -98,10 +99,10 @@ describe("catalog field allowlist", () => {
     ]);
   });
 
-  test("promoteEvent writes nothing when a field is rejected", async () => {
+  test("promote writes nothing when a field is rejected", async () => {
     const dir = await mkdtemp(join(tmpdir(), "pa-promote-bad-"));
     try {
-      expect(() => promoteEvent(dir, "Bad Event", { "bad name": "VARCHAR" })).toThrow(
+      expect(() => promote(dir, "event", "Bad Event", { "bad name": "VARCHAR" })).toThrow(
         "invalid catalog field",
       );
       expect(existsSync(join(dir, "catalog", "events", "Bad Event.struct"))).toBe(false);
@@ -193,7 +194,7 @@ describe("catalog view SQL", () => {
       `);
 
       const values: Record<string, string | number | boolean | string[]> = {};
-      for (const field of structFields(catalog.events.get("session.completed") ?? "")) {
+      for (const field of parseStructFields(catalog.events.get("session.completed") ?? "")) {
         values[field.key] = field.type === "BIGINT" ? 3 : "x";
       }
       await db.connection.run(
@@ -201,7 +202,7 @@ describe("catalog view SQL", () => {
       );
 
       const suggestion: Record<string, unknown> = {};
-      for (const field of structFields(catalog.events.get("Suggestion Status Changed") ?? "")) {
+      for (const field of parseStructFields(catalog.events.get("Suggestion Status Changed") ?? "")) {
         if (field.key === "from") suggestion[field.key] = "open";
         else if (field.key === "to") suggestion[field.key] = "shipped";
         else if (field.type === "VARCHAR[]") suggestion[field.key] = ["slopkit/rig"];
@@ -213,7 +214,7 @@ describe("catalog view SQL", () => {
       );
 
       const comment: Record<string, unknown> = {};
-      for (const field of structFields(catalog.events.get("Comment Posted") ?? "")) {
+      for (const field of parseStructFields(catalog.events.get("Comment Posted") ?? "")) {
         if (field.type === "VARCHAR[]") comment[field.key] = ["slopkit/rig"];
         else if (field.type === "BIGINT") comment[field.key] = 4;
         else if (field.type === "BOOLEAN") comment[field.key] = true;
@@ -253,23 +254,29 @@ describe("catalog view SQL", () => {
   });
 });
 
+/** A panel on `dir` that notes when a request reads its db. */
+function panelWithoutDb(dir: string) {
+  let dbTouched = false;
+  const state = {
+    cfg: { repoRoot: dir } as PanelConfig,
+    get db() {
+      dbTouched = true;
+      throw new Error("panel db touched");
+    },
+    panelCatalog: "p",
+    entries: [],
+  } as unknown as PanelState;
+  const http = startPanelHttp(
+    { httpHost: "127.0.0.1", httpPort: 0, internalToken: "" },
+    Promise.resolve({ state, ui: { dist: "/tmp/missing-panel-dist" } }),
+  );
+  return { http, dbTouched: () => dbTouched };
+}
+
 describe("POST /api/promote", () => {
   test("returns generic 400 without touching the panel db for rejected names and types", async () => {
     const dir = await mkdtemp(join(tmpdir(), "pa-promote-http-bad-"));
-    let dbTouched = false;
-    const state = {
-      cfg: { repoRoot: dir } as PanelConfig,
-      get db() {
-        dbTouched = true;
-        throw new Error("panel db touched");
-      },
-      panelCatalog: "p",
-      entries: [],
-    } as unknown as PanelState;
-    const http = startPanelHttp(
-      { httpHost: "127.0.0.1", httpPort: 0, internalToken: "" },
-      Promise.resolve({ state, ui: { dist: "/tmp/missing-panel-dist" } }),
-    );
+    const { http, dbTouched } = panelWithoutDb(dir);
     try {
       await new Promise((resolve) => setTimeout(resolve, 20));
       const cases = [
@@ -296,7 +303,7 @@ describe("POST /api/promote", () => {
         expect(body).toBe("invalid promote request");
         expect(body).not.toContain(item.rejected);
       }
-      expect(dbTouched).toBe(false);
+      expect(dbTouched()).toBe(false);
     } finally {
       http.stop();
       await rm(dir, { recursive: true, force: true });
@@ -310,20 +317,7 @@ describe("POST /api/promote", () => {
       join(dir, "catalog", "events", "Bad.struct"),
       'STRUCT(\n  "bad name" VARCHAR\n)\n',
     );
-    let dbTouched = false;
-    const state = {
-      cfg: { repoRoot: dir } as PanelConfig,
-      get db() {
-        dbTouched = true;
-        throw new Error("panel db touched");
-      },
-      panelCatalog: "p",
-      entries: [],
-    } as unknown as PanelState;
-    const http = startPanelHttp(
-      { httpHost: "127.0.0.1", httpPort: 0, internalToken: "" },
-      Promise.resolve({ state, ui: { dist: "/tmp/missing-panel-dist" } }),
-    );
+    const { http, dbTouched } = panelWithoutDb(dir);
     try {
       await new Promise((resolve) => setTimeout(resolve, 20));
       const res = await fetch(`${http.url}/api/promote`, {
@@ -333,7 +327,7 @@ describe("POST /api/promote", () => {
       });
       expect(res.status).toBe(400);
       expect(await res.text()).toBe("invalid promote request");
-      expect(dbTouched).toBe(false);
+      expect(dbTouched()).toBe(false);
     } finally {
       http.stop();
       await rm(dir, { recursive: true, force: true });

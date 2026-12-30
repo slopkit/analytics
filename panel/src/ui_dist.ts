@@ -44,10 +44,6 @@ export async function buildPanelPages(repo: string, outDir = panelDistDir): Prom
   return outDir;
 }
 
-export async function buildPanelUi(repo: string, outDir = panelDistDir): Promise<string> {
-  return buildPanelPages(repo, outDir);
-}
-
 export async function buildPanelShell(outDir = panelUiDir): Promise<string> {
   await build({
     configFile: join(panelRoot, "vite.ui.config.ts"),

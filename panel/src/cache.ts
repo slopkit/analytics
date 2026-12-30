@@ -16,7 +16,6 @@ export type CacheEntry = {
 };
 
 export function cacheEntryFromSuccess(
-  _prev: CacheEntry | undefined,
   entry: Pick<CacheEntry, "name" | "generation" | "bytes" | "rows" | "path">,
   now: string,
 ): CacheEntry {
@@ -173,7 +172,7 @@ export async function materialize(
   const rows = Number((count.getRowObjectsJS()[0] as { n: number }).n);
   renameSync(tmp, dest);
   const bytes = statSync(dest).size;
-  return cacheEntryFromSuccess(undefined, { name, generation, bytes, rows, path: dest }, new Date().toISOString());
+  return cacheEntryFromSuccess({ name, generation, bytes, rows, path: dest }, new Date().toISOString());
 }
 
 export function writeIndex(cacheDir: string, entries: CacheEntry[]) {

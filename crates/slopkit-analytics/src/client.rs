@@ -238,24 +238,16 @@ impl Analytics {
         let events: Vec<Queued> = snapshot
             .iter()
             .filter(|i| i.kind == Kind::Event)
-            .map(clone_queued)
+            .cloned()
             .collect();
         let metrics: Vec<Queued> = snapshot
             .iter()
             .filter(|i| i.kind == Kind::Metric)
-            .map(clone_queued)
+            .cloned()
             .collect();
 
-        let event_chunks = pack_chunks(
-            &events,
-            EVENT_BATCH_MAX_BYTES,
-            |batch| json!({"batch": batch.iter().map(|i| i.body.clone()).collect::<Vec<_>>()}),
-        );
-        let metric_chunks = pack_chunks(
-            &metrics,
-            METRIC_BATCH_MAX_BYTES,
-            |batch| json!({"metrics": batch.iter().map(|i| i.body.clone()).collect::<Vec<_>>()}),
-        );
+        let event_chunks = pack_chunks(&events, EVENT_BATCH_MAX_BYTES, event_bodies);
+        let metric_chunks = pack_chunks(&metrics, METRIC_BATCH_MAX_BYTES, metric_bodies);
 
         let mut failed: Vec<Queued> = Vec::new();
         let mut first_error: Option<AnalyticsError> = None;
@@ -296,12 +288,11 @@ impl Analytics {
         let client = match &self.inner.client {
             Ok(client) => client,
             Err(err) => {
-                failed.extend(items.iter().map(clone_queued));
+                failed.extend(items.iter().cloned());
                 return Err(AnalyticsError(format!("{path}: {err}")));
             }
         };
         let mut request = client.post(format!("{}{path}", self.inner.host));
-        request = request.header("content-type", "application/json");
         for (key, value) in authorization_header(self.inner.write_key.as_deref()) {
             request = request.header(key, value);
         }
@@ -311,12 +302,12 @@ impl Analytics {
                 // 429: the collector's rate limit, which stores nothing.
                 let status = response.status().as_u16();
                 if status == 429 || status >= 500 {
-                    failed.extend(items.iter().map(clone_queued));
+                    failed.extend(items.iter().cloned());
                 }
                 Err(AnalyticsError(format!("{path} {status}")))
             }
             Err(err) => {
-                failed.extend(items.iter().map(clone_queued));
+                failed.extend(items.iter().cloned());
                 Err(AnalyticsError(err.to_string()))
             }
         }
@@ -329,13 +320,6 @@ fn keep_newest(queue: &mut Vec<Queued>) {
     if queue.len() > MAX_QUEUED {
         let excess = queue.len() - MAX_QUEUED;
         queue.drain(..excess);
-    }
-}
-
-fn clone_queued(item: &Queued) -> Queued {
-    Queued {
-        kind: item.kind,
-        body: item.body.clone(),
     }
 }
 
