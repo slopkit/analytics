@@ -13,7 +13,6 @@ export type Identity = {
   anonymousId: string;
   userId?: string;
   sessionStarted: number;
-  ephemeral: boolean;
   touchSession(): void;
   identify(userId: string): void;
   setUserId(userId: string): void;
@@ -104,7 +103,6 @@ export function createIdentity(opts: { cookies?: boolean } = {}): Identity {
     get sessionStarted() {
       return sessionStarted;
     },
-    ephemeral,
     touchSession() {
       const now = Date.now();
       const rawStoredSession = store.read(SESSION_COOKIE);

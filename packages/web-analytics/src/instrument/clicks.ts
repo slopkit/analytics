@@ -11,7 +11,6 @@ type ClickClient = {
 export type ClickMeta = {
   pageStartedAt: number;
   sessionStarted: number;
-  now?: number;
 };
 
 function isElement(target: EventTarget | null): target is Element {
@@ -65,7 +64,7 @@ export function buildClickProperties(
   if (href && typeof location !== "undefined") {
     outbound = new URL(href, location.href).host !== location.host;
   }
-  const now = meta.now ?? Date.now();
+  const now = Date.now();
   return {
     tag: target.tagName.toLowerCase(),
     id: target.id || null,

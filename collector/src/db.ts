@@ -18,7 +18,7 @@ export async function openCollectorDb(path: string, relay = true): Promise<Colle
   // Shredded VARIANT row groups crash DuckDB 1.5.x readers and the parquet
   // writer (duckdb/duckdb#21779). Ingest must not stamp this on the file.
   await connection.run("SET variant_minimum_shredding_size = -1");
-  await applySchema(connection);
+  await connection.run(schemaSql);
   await migrateInstanceColumn(connection);
   const fillsOutbox = relay && !(await applyTriggers(connection));
   return {
@@ -29,10 +29,6 @@ export async function openCollectorDb(path: string, relay = true): Promise<Colle
       connection.closeSync();
     },
   };
-}
-
-export async function applySchema(connection: DuckDBConnection) {
-  await connection.run(schemaSql);
 }
 
 export async function migrateInstanceColumn(connection: DuckDBConnection) {

@@ -7,7 +7,6 @@ import {
   COLLECTOR_COMPILE_IDS,
   collectorArtifactName,
   collectorBindingDir,
-  collectorBindingId,
   collectorCompileArgv,
   collectorRuntimeFiles,
   packCollectorRuntime,
@@ -39,10 +38,6 @@ describe("collector compile matrix", () => {
       "--outfile=/tmp/out/rig-analytics-collector-linux-x64",
       "collector/src/main.ts",
     ]);
-    expect(collectorBindingId("linux-x64")).toBe("linux-x64");
-    expect(collectorBindingId("linux-arm64")).toBe("linux-arm64");
-    expect(collectorBindingId("darwin-arm64")).toBe("darwin-arm64");
-    expect(collectorBindingId("darwin-x64")).toBe("darwin-x64");
     expect(collectorRuntimeFiles("linux-x64")).toEqual(["duckdb.node", "libduckdb.so"]);
     expect(collectorRuntimeFiles("darwin-arm64")).toEqual([
       "duckdb.node",

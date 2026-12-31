@@ -2,9 +2,6 @@ import type { FetchLike } from "./fetch_like.ts";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { metricsIngestUrl, parseOnceInput } from "./once-input.ts";
 
-export { metricsIngestUrl, parseOnceInput };
-export type { OnceEvent, OnceMetric } from "./once-input.ts";
-
 export async function runOnce(opts: {
   stdin: string;
   env: Record<string, string | undefined>;

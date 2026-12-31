@@ -5,7 +5,6 @@ export function installDom(opts?: {
   href?: string;
   cookieWritable?: boolean;
   cookieThrows?: boolean;
-  https?: boolean;
 }): {
   cookies: CookieJar;
   dispatchDocument(type: string, event: Event): void;
