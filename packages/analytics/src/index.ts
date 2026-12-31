@@ -85,7 +85,8 @@ export function createAnalytics(opts: AnalyticsOptions) {
   }
 
   function retriable(status: number): boolean {
-    return status >= 500;
+    // 429: the collector's rate limit, over again in a moment.
+    return status === 429 || status >= 500;
   }
 
   async function postChunk(

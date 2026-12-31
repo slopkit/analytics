@@ -210,6 +210,28 @@ describe("createAnalytics flush errors", () => {
     analytics.close();
   });
 
+  test("429 waits for the next flush, with the same messageId", async () => {
+    let status = 429;
+    const bodies: { batch: { messageId: string }[] }[] = [];
+    const analytics = createAnalytics({
+      host: "http://collector.test",
+      flushIntervalMs: 0,
+      fetchImpl: async (_input, init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return new Response("rate limit exceeded", { status, headers: { "retry-after": "1" } });
+      },
+    });
+    analytics.events.track({ event: "late", anonymousId: "a" });
+    await expect(analytics.flush()).rejects.toThrow("429");
+    expect(bodies).toHaveLength(1);
+    status = 200;
+    await analytics.flush();
+    await analytics.flush();
+    analytics.close();
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]!.batch[0]!.messageId).toBe(bodies[0]!.batch[0]!.messageId);
+  });
+
   test("401 and 413 do not requeue", async () => {
     const urls: string[] = [];
     const analytics = createAnalytics({
