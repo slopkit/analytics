@@ -78,8 +78,15 @@ describe.skipIf(!process.env.RAT_GAWK)("a repo from rat init, on gawk", () => {
     COLLECTOR_QUACK_URI: `quack:127.0.0.1:${quack}`,
     GAWK_HTTP_PORT: String(panel),
   };
+  // Each in a process group of its own, so that `afterAll` reaches gawk too.
   const spawn = (args: string[]) =>
-    Bun.spawn([process.execPath, ...args], { cwd: repo, env, stdout: "inherit", stderr: "inherit" });
+    Bun.spawn([process.execPath, ...args], {
+      cwd: repo,
+      env,
+      stdout: "inherit",
+      stderr: "inherit",
+      detached: true,
+    });
   const running: ReturnType<typeof spawn>[] = [];
 
   const cache = async (name: string): Promise<Record<string, unknown>[]> => {
@@ -106,7 +113,9 @@ describe.skipIf(!process.env.RAT_GAWK)("a repo from rat init, on gawk", () => {
   }, 90_000);
 
   afterAll(async () => {
-    for (const proc of running) proc.kill();
+    // Where cram runs gawk in a sandbox, a signal to the sandbox alone leaves gawk
+    // running, and it holds the job's output open. Ctrl-C signals the group as well.
+    for (const proc of running) process.kill(-proc.pid, "SIGTERM");
     await Promise.all(running.map((proc) => proc.exited));
   });
 
