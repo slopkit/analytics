@@ -1,13 +1,8 @@
-# Consumer Policy Stack. Pins the SlopKit Rust, Nix and GitLab CI Policy Bundles, the
+# Consumer Policy Stack. Pins the SlopKit Nix and GitLab CI Policy Bundles, the
 # backend adapters that drive them, and the Protector CLI itself. Self-hosted
 # GitLab shorthands name the host: `gitlab:<host>/<path>`. A floating rev is
 # rejected by design; bump a `rev` here (or run `protector upgrade`) to move.
 {
-  bundles.slopkit-rust = {
-    repo = "gitlab:gitlab.techtailors.net/slopkit/protector-rules";
-    subdir = "packs/rust";
-    pin = "=0.1.6";
-  };
   bundles.slopkit-nix = {
     repo = "gitlab:gitlab.techtailors.net/slopkit/protector-rules";
     subdir = "packs/nix";
@@ -25,22 +20,6 @@
     rev = "1446341ff77365507966328de942dbbb920187c8";
   };
 
-  backends.clippy = {
-    url = "gitlab:gitlab.techtailors.net/slopkit/protector-backends/protector-adapter-clippy";
-    rev = "ea93ea2a91be7f8ba1826a25330e57ad4edce8b7";
-  };
-  backends.rustfmt = {
-    url = "gitlab:gitlab.techtailors.net/slopkit/protector-backends/protector-adapter-rustfmt";
-    rev = "d78414658cc8bc535ce62e1dc7997b0f117e0cd4";
-  };
-  backends.cargo-deny = {
-    url = "gitlab:gitlab.techtailors.net/slopkit/protector-backends/protector-adapter-cargo-deny";
-    rev = "4481ecf9da1c81b092c43f0245583da283a789f9";
-  };
-  backends.cargo-machete = {
-    url = "gitlab:gitlab.techtailors.net/slopkit/protector-backends/protector-adapter-cargo-machete";
-    rev = "59f571b990254b3e734bac13c5e75f97ca52ef85";
-  };
   backends.nixfmt = {
     url = "gitlab:gitlab.techtailors.net/slopkit/protector-backends/protector-adapter-nixfmt";
     rev = "90aebd14233f59c663b7f9f420bbd84afe7fe090";

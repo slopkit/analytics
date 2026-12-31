@@ -78,7 +78,7 @@ The published package is ESM JavaScript in `dist/`, so Node 18+ can `import "@sl
 
 ## Command-line tools
 
-`@slopkit/analytics/cli` (Node and Bun) and the Rust crate's `cli` feature (`slopkit_analytics::cli`) record one `cli.command.completed` event per command. It carries `product`, `command` (a path from a list the tool passes in, never its arguments), `exitCode`, `durationMs`, `cliVersion`, `os`, `arch` and `ci`, plus the metric points `<product>.cli.command_count` and `<product>.cli.duration_ms`.
+`@slopkit/analytics/cli` (Node and Bun) and the `cli` feature of the Rust crate [slopkit-analytics](https://gitlab.techtailors.net/slopkit/analytics-rs) (`slopkit_analytics::cli`) record one `cli.command.completed` event per command. It carries `product`, `command` (a path from a list the tool passes in, never its arguments), `exitCode`, `durationMs`, `cliVersion`, `os`, `arch` and `ci`, plus the metric points `<product>.cli.command_count` and `<product>.cli.duration_ms`.
 
 ```typescript
 import { commandPath, createCliTelemetry } from "@slopkit/analytics/cli";

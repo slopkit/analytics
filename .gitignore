@@ -9,7 +9,6 @@ cache/
 .superpowers/
 .worktrees/
 dist/
-/target
 
 # Protector: generated, never committed. Committed: .protector/stack.nix,
 # flake.nix, flake.lock, metrics/ and proofs/.
