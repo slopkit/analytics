@@ -14,12 +14,15 @@ if ! command -v nix >/dev/null 2>&1; then
   exit 1
 fi
 
-nix_pkg() { nix-build --no-out-link -E "with import <nixpkgs> {}; $1"; }
+# From the flake registry: not every runner has `<nixpkgs>` in its Nix path.
+nix_pkg() {
+  nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths "nixpkgs#$1^${2:-out}"
+}
 unzip_bin="$(nix_pkg unzip)"
 patchelf_bin="$(nix_pkg patchelf)"
 tar_bin="$(nix_pkg gnutar)"
 gzip_bin="$(nix_pkg gzip)"
-gcc_lib="$(nix_pkg stdenv.cc.cc.lib)/lib"
+gcc_lib="$(nix_pkg stdenv.cc.cc lib)/lib"
 export PATH="$unzip_bin/bin:$patchelf_bin/bin:$tar_bin/bin:$gzip_bin/bin:$PATH"
 
 export BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
