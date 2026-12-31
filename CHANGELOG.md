@@ -17,6 +17,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- The Rust crate `slopkit-analytics` has its own repository, [slopkit/analytics-rs](https://gitlab.techtailors.net/slopkit/analytics-rs), with its history and version 0.3.1. Point the dependency there; a `rev` of this repository keeps working.
 - **Breaking:** the panel is [gawk](https://gawk.slopkit.dev). `rat init` writes a gawk repo (`config.yaml`, `pages/`, `queries/`, `catalog/`), `rat panel` starts gawk in it, and the install script downloads gawk next to `rat`. Gawk runs on Linux x86-64 only; the collector still runs on macOS and Linux arm64.
   - The pages moved to `/p/events`, `/p/metrics` and `/p/infer` and are files of your repo. Promote and the typed `ev_*` and `m_*` views work as before; Promote no longer commits the file.
   - A panel repo made by an older `rat` needs `config.yaml` and `pages/` from a new `rat init`. In its queries, replace `identity(user_id, anonymous_id)` with `coalesce(user_id, anonymous_id)`.

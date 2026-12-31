@@ -1,7 +1,7 @@
 /**
  * Anonymous command telemetry for command-line tools (Node and Bun only).
  *
- * Mirrors `slopkit_analytics::cli` in the Rust crate: one
+ * Mirrors `slopkit_analytics::cli` in the Rust crate (slopkit/analytics-rs): one
  * `cli.command.completed` event per command with the product, the command
  * path (never its arguments), exit code, duration, tool version, OS and
  * architecture, plus `<product>.cli.command_count` and
