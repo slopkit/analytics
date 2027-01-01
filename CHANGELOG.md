@@ -36,6 +36,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Fixed `web.vital.lcp` being too small. The web SDK recorded the first element the browser reported and ignored the larger ones after it. It now records the largest one, once per page load, when the page is first hidden or left, with the `host` and `path` of the page that was loaded. A page opened in a background tab records none. Values stored by earlier versions cannot be compared with new ones and are not corrected.
 - `rat panel` works from the installed binary. It stopped with `cannot find the analytics product root`.
 - `rat init` replaces no file. It overwrote a `.gitignore`, page or query of the same name.
 - Fixed the web SDK never sending a batch of events over 64 KiB. Browsers refuse such a request when it is marked `keepalive`, so it was retried, and grew, until the page closed. It now goes without `keepalive`.

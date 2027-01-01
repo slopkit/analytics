@@ -3,7 +3,7 @@ import { decorate } from "./client.ts";
 import { captureScriptOrigin, resetScriptOrigin, resolveHost } from "./host.ts";
 import { createIdentity } from "./identity.ts";
 import { bindPage, pageStartedAtMs, type PageBinding } from "./instrument/page.ts";
-import { bindVitals } from "./instrument/vitals.ts";
+import { bindVitals, type VitalsBinding } from "./instrument/vitals.ts";
 import { bindNavigation } from "./instrument/navigation.ts";
 import { bindScroll } from "./instrument/scroll.ts";
 import { bindEngagement } from "./instrument/engagement.ts";
@@ -99,9 +99,13 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
   identity.touchSession();
   const fetchImpl = opts.fetchImpl ?? fetch;
   let page: PageBinding = { settle: off, unbind: off };
+  let vitals: VitalsBinding = { settle: off, unbind: off };
   // Bound before createAnalytics binds the same events to send the queue:
-  // listeners run in that order, so a waiting page is still in time.
-  const unbindHide = bindHide(() => page.settle());
+  // listeners run in that order, so what waits for this is still in time.
+  const unbindHide = bindHide(() => {
+    page.settle();
+    vitals.settle();
+  });
   current = decorate(createAnalytics({
     host,
     writeKey: opts.writeKey,
@@ -124,7 +128,7 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
       resetEngagement();
     });
   }
-  const unbindVitals = on("vitals") ? bindVitals(client) : off;
+  if (on("vitals")) vitals = bindVitals(client);
   const unbindNavigation = on("navigation") ? bindNavigation(client) : off;
   const unbindScroll = on("scroll")
     ? bindScroll(client, (reset) => {
@@ -158,7 +162,7 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
     if (current !== client) return;
     page.unbind();
     unbindHide();
-    unbindVitals();
+    vitals.unbind();
     unbindNavigation();
     unbindScroll();
     unbindEngagement();

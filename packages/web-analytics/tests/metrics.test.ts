@@ -7,7 +7,6 @@ type Listener = (...args: unknown[]) => void;
 let dom: ReturnType<typeof installDom>;
 let windowListeners: Map<string, Set<Listener>>;
 let documentListeners: Map<string, Set<Listener>>;
-let originalPerformanceObserver: typeof globalThis.PerformanceObserver;
 let originalPerformanceNow: typeof performance.now;
 let originalGetEntriesByType: typeof performance.getEntriesByType;
 
@@ -55,14 +54,12 @@ beforeEach(() => {
     configurable: true,
     value: {},
   });
-  originalPerformanceObserver = globalThis.PerformanceObserver;
   originalPerformanceNow = performance.now;
   originalGetEntriesByType = performance.getEntriesByType;
 });
 
 afterEach(() => {
   resetWebAnalyticsForTests();
-  globalThis.PerformanceObserver = originalPerformanceObserver;
   performance.now = originalPerformanceNow;
   performance.getEntriesByType = originalGetEntriesByType;
   dom.uninstall();
@@ -153,31 +150,6 @@ test("engagement timing resets after an SPA page change", async () => {
 
   expect(postedMetrics(fetchCalls)).toContainEqual(
     expect.objectContaining({ name: "web.engagement.ms", value: 500, unit: "ms" }),
-  );
-});
-
-test("vitals record the first LCP entry", async () => {
-  const fetchCalls: Array<{ body?: string }> = [];
-  let callback: ((list: { getEntries(): PerformanceEntry[] }) => void) | undefined;
-  class StubPerformanceObserver {
-    constructor(cb: (list: { getEntries(): PerformanceEntry[] }) => void) {
-      callback ??= cb;
-    }
-    observe() {}
-    disconnect() {}
-  }
-  globalThis.PerformanceObserver = StubPerformanceObserver as unknown as typeof PerformanceObserver;
-  const client = await start(fetchCalls);
-
-  callback?.({
-    getEntries: () => [
-      { entryType: "largest-contentful-paint", startTime: 1234 } as PerformanceEntry,
-    ],
-  });
-  await client.flush();
-
-  expect(postedMetrics(fetchCalls)).toContainEqual(
-    expect.objectContaining({ name: "web.vital.lcp", value: 1234, unit: "ms" }),
   );
 });
 

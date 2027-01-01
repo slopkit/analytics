@@ -2,6 +2,7 @@ type MetricClient = {
   metrics: {
     record(name: string, value: number, opts?: {
       unit?: string;
+      attributes?: Record<string, unknown>;
     }): void;
   };
 };
@@ -14,21 +15,57 @@ const vitalTypes = [
   "navigation",
 ] as const;
 
-export function bindVitals(client: MetricClient): () => void {
-  if (typeof PerformanceObserver === "undefined") return () => {};
+export type VitalsBinding = {
+  /** Records the largest contentful paint, the first time it is called. */
+  settle(): void;
+  unbind(): void;
+};
+
+/** Whether the page was in the background at any time until now. */
+function wasHidden(): boolean {
+  if (document.visibilityState === "hidden") return true;
+  try {
+    // Chromium only. Elsewhere a tab shown before the SDK starts is missed.
+    return performance
+      .getEntriesByType("visibility-state")
+      .some((entry) => entry.name === "hidden");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Records `web.vital.*`, each once per page load.
+ *
+ * The browser reports a largest contentful paint whenever a larger element
+ * appears, until the first input, so only the last one before the page is
+ * hidden is the value. The caller runs `settle` at that moment, before the
+ * queue is sent for the last time.
+ */
+export function bindVitals(client: MetricClient): VitalsBinding {
+  if (
+    typeof PerformanceObserver === "undefined" ||
+    typeof document === "undefined" ||
+    typeof location === "undefined"
+  ) {
+    return { settle() {}, unbind() {} };
+  }
 
   const seen = new Set<string>();
   let active = true;
-  const observer = new PerformanceObserver((list) => {
-    if (!active) return;
-    for (const entry of list.getEntries()) {
+  let lcp: number | undefined;
+  // In the background nothing is painted until the visitor opens the tab.
+  let lcpDone = wasHidden();
+  // A router may show another address by the time the LCP is recorded.
+  const loaded = { host: location.host, path: location.pathname };
+  const handle = (entries: PerformanceEntry[]) => {
+    for (const entry of entries) {
       try {
         let name: string | undefined;
         let value: number | undefined;
         let unit = "ms";
         if (entry.entryType === "largest-contentful-paint") {
-          name = "web.vital.lcp";
-          value = entry.startTime;
+          lcp = entry.startTime;
         } else if (entry.entryType === "event") {
           name = "web.vital.inp";
           value = entry.duration;
@@ -54,6 +91,9 @@ export function bindVitals(client: MetricClient): () => void {
         // Instrumentation must not throw into the page.
       }
     }
+  };
+  const observer = new PerformanceObserver((list) => {
+    if (active) handle(list.getEntries());
   });
 
   for (const type of vitalTypes) {
@@ -63,12 +103,26 @@ export function bindVitals(client: MetricClient): () => void {
       // Unsupported entry types are skipped.
     }
   }
-  return () => {
-    active = false;
-    try {
-      observer.disconnect();
-    } catch {
-      // Instrumentation must not throw into the page.
-    }
+  return {
+    settle() {
+      if (!active || lcpDone) return;
+      lcpDone = true;
+      try {
+        // Taken entries are not delivered again, and may be of any type.
+        handle(observer.takeRecords());
+        if (lcp === undefined) return;
+        client.metrics.record("web.vital.lcp", lcp, { unit: "ms", attributes: loaded });
+      } catch {
+        // Instrumentation must not throw into the page.
+      }
+    },
+    unbind() {
+      active = false;
+      try {
+        observer.disconnect();
+      } catch {
+        // Instrumentation must not throw into the page.
+      }
+    },
   };
 }
