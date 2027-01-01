@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Every metric of the web SDK carries `host`, the site it was measured on. Before, only the path was sent, so the speed of two sites could not be told apart. Older measurements stay without it.
 - Added daily visitor ids, so a site can count visitors without cookies. For events and metrics sent without cookies the collector replaces the id of the page load with an HMAC-SHA-256 of the instance, IP address and user agent, and sets `anonymousIdScope` to `"day"`. The key is a random salt that changes at midnight UTC, when the old one is deleted; it is kept in `<COLLECTOR_DUCKDB_PATH>.salt`, or in `COLLECTOR_SALT_PATH`, which keeps it out of a backup of the database's volume. The address is stored neither in the events table nor in the relay outbox, and a collector the event is relayed to keeps the id. See [USAGE.md](USAGE.md#visitors-without-cookies).
 - Added `COLLECTOR_IGNORE_IPS`, a comma-separated list of IP addresses and CIDR ranges whose cookieless events and metrics the collector does not store. It replaces hiding an address in the panel, which needs a stored address.
 - Added anonymous command telemetry to `rat`, with `rat analytics [on|off]`. It sends the command name, exit code, duration, version, OS and architecture, never arguments or collected data. `DO_NOT_TRACK=1` turns it off too.
