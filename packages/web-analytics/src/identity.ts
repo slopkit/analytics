@@ -136,10 +136,12 @@ export function createIdentity(opts: { cookies?: boolean } = {}): Identity {
       };
     },
     metricAttributes() {
+      const url = typeof location === "undefined" ? undefined : new URL(location.href);
       return {
         anonymousId,
-        path:
-          typeof location === "undefined" ? undefined : new URL(location.href).pathname,
+        // Without it nobody can tell the speed of one site from another's.
+        host: url?.host,
+        path: url?.pathname,
         ...(userId ? { userId } : {}),
         ...(ephemeral ? { anonymousIdScope: "page" } : {}),
         ...(useCookies ? {} : { cookieless: true }),

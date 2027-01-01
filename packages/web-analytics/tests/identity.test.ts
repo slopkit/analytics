@@ -73,6 +73,7 @@ describe("web identity", () => {
     const metrics = metricBody(bodies).metrics[0];
     expect(metrics.attributes).toMatchObject({
       anonymousId: batch.anonymousId,
+      host: "app.example",
       path: "/pricing",
     });
     expect((metrics.attributes as { anonymousIdScope?: string }).anonymousIdScope).toBeUndefined();
