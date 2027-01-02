@@ -6,7 +6,7 @@ import { bindPage, pageStartedAtMs, type PageBinding } from "./instrument/page.t
 import { bindVitals, type VitalsBinding } from "./instrument/vitals.ts";
 import { bindNavigation } from "./instrument/navigation.ts";
 import { bindScroll } from "./instrument/scroll.ts";
-import { bindEngagement } from "./instrument/engagement.ts";
+import { bindEngagement, type EngagementBinding } from "./instrument/engagement.ts";
 import { bindForms } from "./instrument/forms.ts";
 import { bindErrors } from "./instrument/errors.ts";
 import { bindClicks } from "./instrument/clicks.ts";
@@ -100,11 +100,13 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
   const fetchImpl = opts.fetchImpl ?? fetch;
   let page: PageBinding = { settle: off, unbind: off };
   let vitals: VitalsBinding = { settle: off, unbind: off };
+  let engagement: EngagementBinding = { settle: off, page: off, unbind: off };
   // Bound before createAnalytics binds the same events to send the queue:
   // listeners run in that order, so what waits for this is still in time.
   const unbindHide = bindHide(() => {
     page.settle();
     vitals.settle();
+    engagement.settle();
   });
   current = decorate(createAnalytics({
     host,
@@ -120,12 +122,11 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
   const on = (name: keyof WebInstruments) => opts.instruments?.[name] !== false;
   const client = current;
   let resetScroll = () => {};
-  let resetEngagement = () => {};
   if (on("page")) {
     page = bindPage(client, identity.eventContext, () => {
       identity.touchSession();
       resetScroll();
-      resetEngagement();
+      engagement.page();
     });
   }
   if (on("vitals")) vitals = bindVitals(client);
@@ -135,11 +136,7 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
         resetScroll = reset;
       })
     : off;
-  const unbindEngagement = on("engagement")
-    ? bindEngagement(client, (reset) => {
-        resetEngagement = reset;
-      })
-    : off;
+  if (on("engagement")) engagement = bindEngagement(client);
   const unbindForms = on("forms") ? bindForms(client) : off;
   const unbindErrors = on("errors") ? bindErrors(client) : off;
   const unbindClicks = on("clicks") ? bindClicks(client, identity) : off;
@@ -165,7 +162,7 @@ export function init(writeKeyOrOpts: string | WebInitOptions) {
     vitals.unbind();
     unbindNavigation();
     unbindScroll();
-    unbindEngagement();
+    engagement.unbind();
     unbindForms();
     unbindErrors();
     unbindClicks();

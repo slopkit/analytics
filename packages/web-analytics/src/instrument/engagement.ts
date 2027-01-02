@@ -1,27 +1,50 @@
 type MetricClient = {
   metrics: {
-    record(name: string, value: number, opts?: { unit?: string }): void;
+    record(name: string, value: number, opts?: {
+      unit?: string;
+      attributes?: Record<string, unknown>;
+    }): void;
   };
 };
 
-export function bindEngagement(
-  client: MetricClient,
-  onReset?: (reset: () => void) => void,
-): () => void {
-  if (typeof document === "undefined" || typeof window === "undefined") {
-    return () => {};
+export type EngagementBinding = {
+  /** Records the time in view until now. */
+  settle(): void;
+  /** Starts the time of a new page, after recording the one before it. */
+  page(): void;
+  unbind(): void;
+};
+
+/**
+ * Records `web.engagement.ms`, the time a page was in view.
+ *
+ * The caller runs `settle` when the page is hidden or left, before the queue is
+ * sent for the last time, and `page` when a router shows another address.
+ */
+export function bindEngagement(client: MetricClient): EngagementBinding {
+  if (
+    typeof document === "undefined" ||
+    typeof window === "undefined" ||
+    typeof location === "undefined"
+  ) {
+    return { settle() {}, page() {}, unbind() {} };
   }
   let active = true;
-  let visibleAt: number | undefined = Date.now();
-  const reset = () => {
+  let visibleAt: number | undefined;
+  let shown = { href: "", host: "", path: "" };
+  const begin = () => {
+    shown = { href: location.href, host: location.host, path: location.pathname };
     visibleAt = document.visibilityState === "visible" ? Date.now() : undefined;
   };
-  onReset?.(reset);
-  const record = () => {
+  begin();
+  const settle = () => {
     try {
       if (!active || visibleAt === undefined) return;
+      const { host, path } = shown;
       client.metrics.record("web.engagement.ms", Math.max(0, Date.now() - visibleAt), {
         unit: "ms",
+        // A router has changed the address by the time `page` runs.
+        attributes: { host, path },
       });
       visibleAt = undefined;
     } catch {
@@ -29,18 +52,20 @@ export function bindEngagement(
     }
   };
   const onVisibilityChange = () => {
-    try {
-      if (document.visibilityState === "hidden") record();
-      else if (visibleAt === undefined) visibleAt = Date.now();
-    } catch {
-      // Instrumentation must not throw into the page.
-    }
+    if (document.visibilityState === "visible" && visibleAt === undefined) visibleAt = Date.now();
   };
   document.addEventListener("visibilitychange", onVisibilityChange);
-  window.addEventListener("pagehide", record);
-  return () => {
-    active = false;
-    document.removeEventListener("visibilitychange", onVisibilityChange);
-    window.removeEventListener("pagehide", record);
+  return {
+    settle,
+    page() {
+      // The first page is announced too, just after it began.
+      if (location.href === shown.href) return;
+      settle();
+      begin();
+    },
+    unbind() {
+      active = false;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    },
   };
 }
